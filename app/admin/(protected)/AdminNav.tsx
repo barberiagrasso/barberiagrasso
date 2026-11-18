@@ -22,6 +22,7 @@ const SOLO_ADMIN = new Set([
   "/admin/mi-barberia",
   "/admin/errores",
   "/admin/rendimiento",
+  "/admin/financiero",
 ]);
 
 // Menú más corto que antes (pedido de Diego): Servicios, Productos y
@@ -41,6 +42,7 @@ const NAV = [
   { href: "/admin/clientes", label: "Clientes" },
   { href: "/admin/mi-barberia", label: "Mi barbería" },
   { href: "/admin/comisiones", label: "Comisiones" },
+  { href: "/admin/financiero", label: "Financiero" },
   { href: "/admin/stock", label: "Stock" },
   { href: "/admin/vacaciones", label: "Vacaciones" },
   { href: "/admin/bloqueos", label: "Cierres" },

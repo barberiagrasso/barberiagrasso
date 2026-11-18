@@ -496,8 +496,10 @@ supabase/anadir-grassocoins.sql        GrassoCoins: columnas, histórico y funci
 supabase/actualizar-recuperacion-password.sql  Códigos de recuperación y plantillas nuevas (re-ejecutable)
 supabase/actualizar-comisiones.sql     Tabla de tramos de comisión + función de reemplazo (re-ejecutable)
 supabase/anadir-productos.sql          Catálogo de productos, cita_productos y comisión plana de productos (re-ejecutable)
+supabase/anadir-financiero.sql         Gastos por sede y mes para la pestaña Financiero (re-ejecutable, solo añade)
 lib/comisiones.ts          Cálculo de comisión por tramos, validación y utilidades de mes
 lib/productos.ts           Cálculo de la comisión plana de productos (sin tramos)
+lib/financiero.ts          Resultado del mes por sede: facturación − IVA − comisiones − gastos
 lib/horarioLocal.ts        Conversión hora de reloj (Europe/Madrid) ↔ instante UTC, para corregir horarios a mano
 app/admin/comisiones/      Comisión propia (barbero) o de todo el equipo (admin), con edición de tramos y del % de productos
 app/admin/productos/       Catálogo de productos (nombre, precio, categoría, activo/inactivo)
