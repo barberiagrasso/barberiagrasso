@@ -65,14 +65,27 @@ function generarCitas(): CitaFinanciero[] {
         const productos = azar() < 0.15 ? 1200 + Math.floor(azar() * 3) * 400 : 0;
         // Leo hace algún sábado en Los Molinos: su tramo sale de las dos sedes.
         const sedeId = id === "b3" && azar() < 0.15 ? "demo-molinos" : sede;
+        // Forma de pago inventada: 52 % tarjeta, 30 % efectivo, 13 % Bizum, 5 % mixto.
+        const r = azar();
+        const total = precio + productos;
+        const metodoPago = r < 0.52 ? "tarjeta" : r < 0.82 ? "efectivo" : r < 0.95 ? "bizum" : "mixto";
+        const efectivoMixto = Math.round(total * 0.6);
         citas.push({
           mes,
           sedeId,
           profesionalId: id,
           nombreProfesional: nombre,
-          ingresoRealCentimos: precio + productos,
+          ingresoRealCentimos: total,
           comisionableCentimos: precio,
           productosCentimos: productos,
+          metodoPago,
+          pagos:
+            metodoPago === "mixto"
+              ? [
+                  { metodo: "efectivo", importeCentimos: efectivoMixto },
+                  { metodo: "tarjeta", importeCentimos: total - efectivoMixto },
+                ]
+              : [],
         });
       }
     }

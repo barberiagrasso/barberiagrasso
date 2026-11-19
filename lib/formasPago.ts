@@ -57,7 +57,7 @@ function normalizar(metodo: string | null): FormaPago {
  * mixto no tuviera reparto guardado, va entero a "Sin indicar" para que
  * el total no se pierda.
  */
-export function repartoCita(c: CitaCobrada): ParteCobro[] {
+export function repartoCita(c: Pick<CitaCobrada, "metodoPago" | "totalCentimos" | "pagos">): ParteCobro[] {
   if (c.metodoPago === "mixto") {
     if (c.pagos.length === 0) return [{ forma: "sin_indicar", importeCentimos: c.totalCentimos }];
     // Si se repite un método, se juntan sus importes.
@@ -95,6 +95,11 @@ export interface ResumenFormasPago {
   porForma: TotalFormaPago[];
   /** Un día por fila (solo días con cobros), de más antiguo a más reciente. */
   porDia: DiaFormasPago[];
+}
+
+/** Un importe a 0 por cada forma de pago. */
+export function cerosPorFormaPago(): Record<FormaPago, number> {
+  return ceros();
 }
 
 function ceros(): Record<FormaPago, number> {

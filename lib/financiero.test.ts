@@ -35,6 +35,8 @@ function cita(p: Partial<CitaFinanciero>): CitaFinanciero {
     ingresoRealCentimos: 2000,
     comisionableCentimos: 2000,
     productosCentimos: 0,
+    metodoPago: "tarjeta",
+    pagos: [],
     ...p,
   };
 }
@@ -304,5 +306,39 @@ describe("trimestresDelAnio (pestaña Gastos)", () => {
     const t = trimestresDelAnio(2027);
     expect(t.map((x) => x.trimestre)).toEqual([1, 2, 3, 4]);
     expect(t[1].meses).toEqual(["2027-04", "2027-05", "2027-06"]);
+  });
+});
+
+describe("facturación por forma de pago (cabecera de los trimestres)", () => {
+  it("reparte la facturación de cada sede y mes por forma de pago, con los mixtos repartidos", () => {
+    const datos = construirDatosFinanciero({
+      sedeId: "lc",
+      mes: "2026-11",
+      citas: [
+        cita({ ingresoRealCentimos: 3000, metodoPago: "tarjeta" }),
+        cita({ ingresoRealCentimos: 2000, metodoPago: "efectivo" }),
+        cita({ ingresoRealCentimos: 1500, metodoPago: "bizum" }),
+        cita({
+          ingresoRealCentimos: 2500,
+          metodoPago: "mixto",
+          pagos: [
+            { metodo: "efectivo", importeCentimos: 1000 },
+            { metodo: "tarjeta", importeCentimos: 1500 },
+          ],
+        }),
+        cita({ sedeId: "lm", ingresoRealCentimos: 9999, metodoPago: "tarjeta" }), // otra sede: no cuenta
+      ],
+      gastos: [],
+      tramos: TRAMOS,
+      porcentajeProductos: 0,
+      gastosDisponibles: true,
+    });
+    const f = datos.actual.facturacionPorForma;
+    expect(f.tarjeta).toBe(4500);
+    expect(f.efectivo).toBe(3000);
+    expect(f.bizum).toBe(1500);
+    expect(Object.values(f).reduce((a, b) => a + b, 0)).toBe(datos.actual.facturacionCentimos);
+    // El IVA se sigue calculando sobre TODA la facturación (efectivo incluido)
+    expect(datos.actual.ivaCobradoCentimos).toBe(ivaIncluidoCentimos(9000));
   });
 });

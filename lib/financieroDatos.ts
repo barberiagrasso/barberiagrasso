@@ -22,16 +22,17 @@ const PAGINA = 1000;
 // de comisión), con sus complementos, productos y bono en la MISMA
 // consulta, en vez de un `.in(cita_id, [...])` con miles de ids.
 const SELECT_CITA =
-  "id, inicio, sede_id, profesional_id, saldo_canjeado_centimos, grassocoins_canjeados, precio_final_centimos, bono_id, descuento_porcentaje, " +
+  "id, inicio, sede_id, profesional_id, metodo_pago, saldo_canjeado_centimos, grassocoins_canjeados, precio_final_centimos, bono_id, descuento_porcentaje, " +
   "profesional:profesionales(nombre), servicio:servicios(precio_centimos), " +
   "extras:cita_extras(precio_centimos), productos:cita_productos(cantidad, precio_centimos), " +
-  "bono:bonos(precio_pagado_centimos, usos_totales)";
+  "bono:bonos(precio_pagado_centimos, usos_totales), pagos:cita_pagos(metodo, importe_centimos)";
 
 interface FilaCita {
   id: string;
   inicio: string;
   sede_id: string;
   profesional_id: string | null;
+  metodo_pago: string | null;
   saldo_canjeado_centimos: number;
   grassocoins_canjeados: number | null;
   precio_final_centimos: number | null;
@@ -42,6 +43,7 @@ interface FilaCita {
   extras: { precio_centimos: number }[] | null;
   productos: { cantidad: number; precio_centimos: number }[] | null;
   bono: BonoParaComision | BonoParaComision[] | null;
+  pagos: { metodo: string; importe_centimos: number }[] | null;
 }
 
 function uno<T>(v: T | T[] | null): T | null {
@@ -100,6 +102,8 @@ async function citasEntre(supabase: SupabaseClient, mesDesde: string, mesHastaEx
         ? ingresoCitaCentimos(c, new Map([[c.id, extrasCentimos]]), bonosPorId)
         : 0,
       productosCentimos,
+      metodoPago: c.metodo_pago,
+      pagos: (c.pagos ?? []).map((p) => ({ metodo: p.metodo, importeCentimos: p.importe_centimos })),
     };
   });
 }

@@ -25,6 +25,7 @@ import {
   type DatosFinanciero,
   type GastoFinanciero,
 } from "@/lib/financiero";
+import { etiquetaFormaPago, type FormaPago } from "@/lib/formasPago";
 import { Cargando } from "../informes/ui";
 import type { FuenteFinanciero, NuevoGasto } from "./FinancieroClient";
 
@@ -35,6 +36,9 @@ const BOTON_INACTIVO = "border-stone-300 bg-white text-stone-700 hover:border-st
 const CAMPO = "rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900";
 
 const corto = (mes: string) => MESES_CORTOS[Number(mes.slice(5, 7)) - 1];
+
+// Orden en que se enseña la facturación por forma de pago en cada trimestre.
+const ORDEN_FORMAS: FormaPago[] = ["tarjeta", "bizum", "efectivo", "bono", "otro", "sin_indicar"];
 
 /** "1.234,56" / "1234,5" / "1234.56" / "1.234" → céntimos. null si no es un importe válido. */
 function parsearEuros(texto: string): number | null {
@@ -186,6 +190,12 @@ export default function GastosTrimestres({
             const empezado = meses[0] <= mesActual;
             const cerrado = meses[meses.length - 1] < mesActual;
             const enCurso = empezado && !cerrado;
+            // Facturación del trimestre (meses ya empezados), por forma de pago.
+            const mesesFact = vigentes.anual.filter((m) => meses.includes(m.mes) && m.mes <= mesActual);
+            const facturacionT = mesesFact.reduce((acc, m) => acc + m.facturacionCentimos, 0);
+            const porFormaT = Object.fromEntries(
+              ORDEN_FORMAS.map((f) => [f, mesesFact.reduce((acc, m) => acc + m.facturacionPorForma[f], 0)]),
+            ) as Record<FormaPago, number>;
             return (
               <section key={trimestre} className={"rounded-lg border-2 bg-white " + (enCurso ? "border-brand-yellow" : "border-stone-200")}>
                 {/* --- Cabecera del trimestre: gastos e IVA --- */}
@@ -217,6 +227,20 @@ export default function GastosTrimestres({
                     )}
                   </div>
                 </div>
+
+                {/* --- Facturación del trimestre, por forma de pago (informativo) --- */}
+                {empezado && (
+                  <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-b border-stone-200 px-4 py-2 text-sm">
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-stone-500">Facturación del trimestre</span>
+                    <span className="font-semibold text-stone-900">{euros(facturacionT)}</span>
+                    {ORDEN_FORMAS.filter((f) => porFormaT[f] > 0).map((f) => (
+                      <span key={f} className="text-stone-600">
+                        {etiquetaFormaPago(f)} <span className="font-medium text-stone-900">{euros(porFormaT[f])}</span>
+                      </span>
+                    ))}
+                    <span className="text-[11px] text-stone-400">El IVA se calcula sobre toda la facturación.</span>
+                  </div>
+                )}
 
                 {/* --- Meses del trimestre --- */}
                 <div className="divide-y divide-stone-200">

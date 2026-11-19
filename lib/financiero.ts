@@ -11,6 +11,7 @@
 import { calcularComision, type TramoComision } from "@/lib/comisiones";
 import { calcularComisionProductos } from "@/lib/productos";
 import { precioCitaCentimos } from "@/lib/precios";
+import { cerosPorFormaPago, repartoCita, type FormaPago } from "@/lib/formasPago";
 
 /** Los precios de las citas llevan el IVA dentro (servicios de peluquería: 21 %). */
 export const IVA_PORCENTAJE = 21;
@@ -87,6 +88,8 @@ export interface GastoFinanciero {
 export interface MesFinanciero {
   mes: string; // "YYYY-MM"
   facturacionCentimos: number;
+  /** La facturación repartida por forma de pago (efectivo, tarjeta, Bizum…); suma la facturación. */
+  facturacionPorForma: Record<FormaPago, number>;
   citas: number;
   /** IVA que va dentro de lo cobrado a los clientes (repercutido). */
   ivaCobradoCentimos: number;
@@ -225,6 +228,7 @@ export function calcularMes(params: {
   comisionesCentimos: number;
   gastos: GastoFinanciero[];
   ivaPorcentaje?: number;
+  facturacionPorForma?: Record<FormaPago, number>;
 }): MesFinanciero {
   const ivaPorcentaje = params.ivaPorcentaje ?? IVA_PORCENTAJE;
   const { totalCentimos, porCategoria, ivaCentimos: ivaGastosCentimos } = gastosDelMes(params.gastos, params.mes, ivaPorcentaje);
@@ -235,6 +239,7 @@ export function calcularMes(params: {
   return {
     mes: params.mes,
     facturacionCentimos: params.facturacionCentimos,
+    facturacionPorForma: params.facturacionPorForma ?? cerosPorFormaPago(),
     citas: params.citas,
     ivaCobradoCentimos,
     ivaGastosCentimos,
@@ -262,10 +267,15 @@ export interface CitaFinanciero {
   comisionableCentimos: number;
   /** Productos vendidos en la cita (base de la comisión de productos). */
   productosCentimos: number;
+  /** citas.metodo_pago (null en citas antiguas) y, en los mixtos, el reparto de cita_pagos. */
+  metodoPago: string | null;
+  pagos: { metodo: string; importeCentimos: number }[];
 }
 
 export interface SedeMesAgregado {
   facturacionCentimos: number;
+  /** Facturación de la sede repartida por forma de pago (mismo reparto que Informes → Formas de pago). */
+  porForma: Record<FormaPago, number>;
   citas: number;
   comisionesCentimos: number;
   barberos: BarberoFinanciero[];
@@ -308,8 +318,15 @@ export function agregarMes(
     productos: number;
   }
   const porSede = new Map<string, Map<string, Acum>>();
+  const porFormaSede = new Map<string, Record<FormaPago, number>>();
   const SIN_BARBERO = "__sin_barbero__";
   for (const c of citasDelMes) {
+    const porForma = porFormaSede.get(c.sedeId) ?? cerosPorFormaPago();
+    for (const parte of repartoCita({ metodoPago: c.metodoPago, totalCentimos: c.ingresoRealCentimos, pagos: c.pagos })) {
+      porForma[parte.forma] += parte.importeCentimos;
+    }
+    porFormaSede.set(c.sedeId, porForma);
+
     const barberos = porSede.get(c.sedeId) ?? new Map<string, Acum>();
     const clave = c.profesionalId ?? SIN_BARBERO;
     const a = barberos.get(clave) ?? {
@@ -349,6 +366,7 @@ export function agregarMes(
     filas.sort((x, y) => y.facturacionCentimos - x.facturacionCentimos);
     resultado.set(sedeId, {
       facturacionCentimos: filas.reduce((acc, f) => acc + f.facturacionCentimos, 0),
+      porForma: porFormaSede.get(sedeId) ?? cerosPorFormaPago(),
       citas: filas.reduce((acc, f) => acc + f.citas, 0),
       comisionesCentimos: filas.reduce((acc, f) => acc + f.comisionCentimos, 0),
       barberos: filas,
@@ -382,7 +400,7 @@ export function construirDatosFinanciero(params: {
     citasPorMes.set(c.mes, lista);
   }
 
-  const vacio: SedeMesAgregado = { facturacionCentimos: 0, citas: 0, comisionesCentimos: 0, barberos: [] };
+  const vacio: SedeMesAgregado = { facturacionCentimos: 0, porForma: cerosPorFormaPago(), citas: 0, comisionesCentimos: 0, barberos: [] };
   const agregadoDe = (m: string) => agregarMes(citasPorMes.get(m) ?? [], tramos, porcentajeProductos).get(sedeId) ?? vacio;
   const mesDe = (m: string, ag: SedeMesAgregado) =>
     calcularMes({
@@ -392,6 +410,7 @@ export function construirDatosFinanciero(params: {
       comisionesCentimos: ag.comisionesCentimos,
       gastos,
       ivaPorcentaje,
+      facturacionPorForma: ag.porForma,
     });
 
   const anual = mesesDelAnio(Number(mes.slice(0, 4))).map((m) => mesDe(m, agregadoDe(m)));
