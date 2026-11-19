@@ -528,6 +528,27 @@ export function ivaPorTrimestre(anual: MesFinanciero[], anio: number): IvaTrimes
   });
 }
 
+/**
+ * Reparte el IVA cobrado de un periodo entre las formas de pago, en
+ * proporción a lo facturado con cada una. Es informativo (para ver cuánto
+ * IVA lleva lo cobrado con tarjeta, Bizum, efectivo…): la suma es
+ * EXACTAMENTE el IVA total, que sigue saliendo de toda la facturación. El
+ * céntimo que sobre o falte por redondeo va a la forma con más facturación.
+ */
+export function ivaCobradoPorForma(porForma: Record<FormaPago, number>, ivaTotalCentimos: number): Record<FormaPago, number> {
+  const resultado = cerosPorFormaPago();
+  const formas = Object.keys(porForma) as FormaPago[];
+  const facturacionTotal = formas.reduce((acc, f) => acc + porForma[f], 0);
+  if (facturacionTotal <= 0) return resultado;
+  for (const f of formas) resultado[f] = Math.round((ivaTotalCentimos * porForma[f]) / facturacionTotal);
+  const diferencia = ivaTotalCentimos - formas.reduce((acc, f) => acc + resultado[f], 0);
+  if (diferencia !== 0) {
+    const mayor = formas.reduce((a, b) => (porForma[b] > porForma[a] ? b : a));
+    resultado[mayor] += diferencia;
+  }
+  return resultado;
+}
+
 export function mesAnteriorStr(mes: string): string {
   const [a, m] = mes.split("-").map(Number);
   return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;

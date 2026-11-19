@@ -7,6 +7,7 @@ import {
   construirDatosFinanciero,
   gastosDelMes,
   ingresoRealCitaCentimos,
+  ivaCobradoPorForma,
   ivaIncluidoCentimos,
   ivaPorTrimestre,
   aniosFinanciero,
@@ -340,5 +341,27 @@ describe("facturación por forma de pago (cabecera de los trimestres)", () => {
     expect(Object.values(f).reduce((a, b) => a + b, 0)).toBe(datos.actual.facturacionCentimos);
     // El IVA se sigue calculando sobre TODA la facturación (efectivo incluido)
     expect(datos.actual.ivaCobradoCentimos).toBe(ivaIncluidoCentimos(9000));
+  });
+});
+
+describe("ivaCobradoPorForma (IVA de cada forma de pago, informativo)", () => {
+  const formas = (p: Partial<Record<string, number>>) => ({ efectivo: 0, tarjeta: 0, bizum: 0, bono: 0, otro: 0, sin_indicar: 0, ...p });
+
+  it("reparte el IVA total en proporción a lo facturado con cada forma, y suma exactamente el total", () => {
+    const porForma = formas({ tarjeta: 878200, bizum: 182200, efectivo: 512400 });
+    const total = ivaIncluidoCentimos(1572800); // 2.729,65 €
+    const r = ivaCobradoPorForma(porForma, total);
+    expect(r.tarjeta).toBe(ivaIncluidoCentimos(878200));
+    expect(r.efectivo).toBeGreaterThan(0); // el efectivo también lleva su IVA
+    expect(r.tarjeta + r.bizum + r.efectivo).toBe(total);
+  });
+
+  it("el céntimo de redondeo va a la forma con más facturación", () => {
+    const r = ivaCobradoPorForma(formas({ tarjeta: 1, bizum: 1, efectivo: 1 }), 100);
+    expect(r.tarjeta + r.bizum + r.efectivo).toBe(100);
+  });
+
+  it("sin facturación, todo a cero", () => {
+    expect(Object.values(ivaCobradoPorForma(formas({}), 0)).every((v) => v === 0)).toBe(true);
   });
 });
