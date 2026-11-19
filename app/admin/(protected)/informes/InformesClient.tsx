@@ -7,16 +7,18 @@ import SeccionNoShows from "./SeccionNoShows";
 import SeccionClientes from "./SeccionClientes";
 import SeccionComisiones from "./SeccionComisiones";
 import SeccionDescuentos from "./SeccionDescuentos";
+import SeccionFormasPago from "./SeccionFormasPago";
 
 interface Sede {
   id: string;
   nombre: string;
 }
 
-type Pestana = "ingresos" | "ocupacion" | "no-shows" | "clientes" | "comisiones" | "descuentos";
+type Pestana = "ingresos" | "formas-pago" | "ocupacion" | "no-shows" | "clientes" | "comisiones" | "descuentos";
 
 const PESTANAS: { clave: Pestana; etiqueta: string }[] = [
   { clave: "ingresos", etiqueta: "Ingresos" },
+  { clave: "formas-pago", etiqueta: "Formas de pago" },
   { clave: "ocupacion", etiqueta: "Ocupación" },
   { clave: "no-shows", etiqueta: "No presentados y cancelaciones" },
   { clave: "clientes", etiqueta: "Clientes" },
@@ -156,6 +158,9 @@ export default function InformesClient({ sedes }: { sedes: Sede[] }) {
           cambia de pestaña — solo se recargan si cambian los filtros. */}
       <div className={pestana === "ingresos" ? "" : "hidden"}>
         <SeccionIngresos sedeId={sedeId} nombreSede={nombreSede} desde={desde} hasta={hasta} comparar={comparar} />
+      </div>
+      <div className={pestana === "formas-pago" ? "" : "hidden"}>
+        <SeccionFormasPago sedeId={sedeId} desde={desde} hasta={hasta} />
       </div>
       <div className={pestana === "ocupacion" ? "" : "hidden"}>
         <SeccionOcupacion sedeId={sedeId} desde={desde} hasta={hasta} />
