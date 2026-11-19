@@ -30,6 +30,19 @@ export function mesesDelAnio(anio: number): string[] {
   );
 }
 
+/**
+ * Los trimestres de un año con sus meses (solo los que lleva Financiero:
+ * en 2026, únicamente el 4T con octubre, noviembre y diciembre).
+ */
+export function trimestresDelAnio(anio: number): { trimestre: 1 | 2 | 3 | 4; meses: string[] }[] {
+  const porTrimestre = new Map<number, string[]>();
+  for (const m of mesesDelAnio(anio)) {
+    const t = Math.ceil(Number(m.slice(5, 7)) / 3);
+    porTrimestre.set(t, [...(porTrimestre.get(t) ?? []), m]);
+  }
+  return [...porTrimestre.entries()].map(([t, meses]) => ({ trimestre: t as 1 | 2 | 3 | 4, meses }));
+}
+
 /** Años con pestaña: desde el de inicio hasta el siguiente al actual (para ir apuntando por adelantado). */
 export function aniosFinanciero(anioActual: number): number[] {
   const desde = Number(MES_INICIO_FINANCIERO.slice(0, 4));

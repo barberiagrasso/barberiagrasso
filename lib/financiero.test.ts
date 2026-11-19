@@ -14,6 +14,7 @@ import {
   mesesDelAnio,
   pareceGastoSinIva,
   ticketMedioCentimos,
+  trimestresDelAnio,
   type CitaFinanciero,
   type GastoFinanciero,
 } from "./financiero";
@@ -292,5 +293,16 @@ describe("IVA por trimestre (modelo 303)", () => {
     expect(pareceGastoSinIva("Seguro local")).toBe(true);
     expect(pareceGastoSinIva("Alquiler local")).toBe(false);
     expect(pareceGastoSinIva("Electricidad")).toBe(false);
+  });
+});
+
+describe("trimestresDelAnio (pestaña Gastos)", () => {
+  it("2026 solo tiene el 4T (Financiero empieza en octubre)", () => {
+    expect(trimestresDelAnio(2026)).toEqual([{ trimestre: 4, meses: ["2026-10", "2026-11", "2026-12"] }]);
+  });
+  it("2027 tiene los 4 trimestres con 3 meses cada uno", () => {
+    const t = trimestresDelAnio(2027);
+    expect(t.map((x) => x.trimestre)).toEqual([1, 2, 3, 4]);
+    expect(t[1].meses).toEqual(["2027-04", "2027-05", "2027-06"]);
   });
 });
