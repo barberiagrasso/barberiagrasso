@@ -40,8 +40,14 @@ const corto = (mes: string) => MESES_CORTOS[Number(mes.slice(5, 7)) - 1];
 
 // Orden en que se enseña la facturación por forma de pago en cada trimestre.
 const ORDEN_FORMAS: FormaPago[] = ["tarjeta", "bizum", "efectivo", "bono", "otro", "sin_indicar"];
-// Las tres principales salen siempre, aunque estén a 0; las demás, solo si hay algo.
-const FORMAS_SIEMPRE: FormaPago[] = ["tarjeta", "bizum", "efectivo"];
+// Filtro pequeño de la pestaña: ver la facturación (y su IVA) de una sola forma de pago.
+type FiltroForma = "todas" | "tarjeta" | "bizum" | "efectivo";
+const FILTROS: { valor: FiltroForma; etiqueta: string }[] = [
+  { valor: "todas", etiqueta: "Todas" },
+  { valor: "tarjeta", etiqueta: "Tarjeta" },
+  { valor: "bizum", etiqueta: "Bizum" },
+  { valor: "efectivo", etiqueta: "Efectivo" },
+];
 
 // % de comisión del datáfono: lo escribe el dueño y se recuerda en este
 // navegador (es solo para su cálculo; no se guarda en la base de datos).
@@ -113,6 +119,7 @@ export default function GastosTrimestres({
   const [recarga, setRecarga] = useState(0);
   // Esta pestaña solo se pinta en el navegador (no en el servidor), así que
   // se puede leer el % guardado directamente al empezar.
+  const [filtroForma, setFiltroForma] = useState<FiltroForma>("todas");
   const [comisionTexto, setComisionTexto] = useState(leerComisionGuardada);
   const comisionPct = porcentajeValido(comisionTexto);
   const cambiarComision = (texto: string) => {
@@ -195,18 +202,32 @@ export default function GastosTrimestres({
             </button>
           ))}
         </div>
-        <label className="flex items-center gap-2 text-sm text-stone-600">
-          Comisión del datáfono
-          <input
-            value={comisionTexto}
-            onChange={(e) => cambiarComision(e.target.value)}
-            inputMode="decimal"
-            placeholder="p. ej. 0,8"
-            className="w-20 rounded-lg border border-stone-300 bg-white px-2 py-1 text-right text-sm text-stone-900"
-            aria-label="Comisión del datáfono en %"
-          />
-          %
-        </label>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 font-mono text-xs uppercase tracking-wider text-stone-500">Facturación</span>
+          {FILTROS.map((f) => (
+            <button
+              key={f.valor}
+              onClick={() => setFiltroForma(f.valor)}
+              className={"rounded-full border px-3 py-1 text-xs " + (filtroForma === f.valor ? BOTON_ACTIVO : BOTON_INACTIVO)}
+            >
+              {f.etiqueta}
+            </button>
+          ))}
+          {filtroForma === "tarjeta" && (
+            <label className="ml-2 flex items-center gap-1 text-xs text-stone-500">
+              comisión datáfono
+              <input
+                value={comisionTexto}
+                onChange={(e) => cambiarComision(e.target.value)}
+                inputMode="decimal"
+                placeholder="0,8"
+                className="w-14 rounded-md border border-stone-300 bg-white px-1.5 py-0.5 text-right text-xs text-stone-900"
+                aria-label="Comisión del datáfono en %"
+              />
+              %
+            </label>
+          )}
+        </div>
         {vigentes && (
           <div className="text-sm text-stone-600">
             Gastos {anio}: <span className="font-semibold text-red-600">{euros(totalAnio)}</span>
@@ -275,7 +296,8 @@ export default function GastosTrimestres({
 
                 {/* --- Facturación e IVA de cada forma de pago (informativo) --- */}
                 {empezado && (
-                  <DesgloseFormasPago
+                  <LineaFacturacion
+                    filtro={filtroForma}
                     porForma={porFormaT}
                     facturacionCentimos={facturacionT}
                     ivaTotalCentimos={iva?.cobradoCentimos ?? ivaIncluidoCentimos(facturacionT)}
@@ -349,76 +371,44 @@ export default function GastosTrimestres({
 }
 
 /**
- * Lo cobrado en el trimestre con cada forma de pago y el IVA que lleva
- * cada una (el total es la suma de todas, efectivo incluido: es la base
- * del IVA a pagar). Con el % del datáfono, lo que cuesta cobrar con tarjeta.
+ * Una línea con la facturación del trimestre y el IVA que lleva: el total
+ * (filtro "Todas") o solo la de una forma de pago. Informativo: el IVA a
+ * pagar de la cabecera sale siempre del total (todas las formas de pago).
  */
-function DesgloseFormasPago({
+function LineaFacturacion({
+  filtro,
   porForma,
   facturacionCentimos,
   ivaTotalCentimos,
   comisionPct,
 }: {
+  filtro: FiltroForma;
   porForma: Record<FormaPago, number>;
   facturacionCentimos: number;
   ivaTotalCentimos: number;
   comisionPct: number | null;
 }) {
-  const ivaPorForma = ivaCobradoPorForma(porForma, ivaTotalCentimos);
-  const formas = ORDEN_FORMAS.filter((f) => FORMAS_SIEMPRE.includes(f) || porForma[f] > 0);
-  const pct = (v: number) =>
-    facturacionCentimos > 0 ? `${(Math.round((v / facturacionCentimos) * 1000) / 10).toLocaleString("es-ES")} %` : "—";
-  const comisionTarjeta = comisionPct === null ? 0 : Math.round((porForma.tarjeta * comisionPct) / 100);
+  const todas = filtro === "todas";
+  const facturacion = todas ? facturacionCentimos : porForma[filtro];
+  const iva = todas ? ivaTotalCentimos : ivaCobradoPorForma(porForma, ivaTotalCentimos)[filtro];
+  const pct = facturacionCentimos > 0 ? Math.round((facturacion / facturacionCentimos) * 1000) / 10 : 0;
 
   return (
-    <div className="border-b border-stone-200 px-4 py-3">
-      <div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-stone-500">Facturación e IVA por forma de pago</div>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] text-sm">
-          <thead>
-            <tr className="border-b border-stone-200 text-left font-mono text-[10px] uppercase tracking-wider text-stone-400">
-              <th className="py-1.5 pr-3">Forma de pago</th>
-              <th className="py-1.5 pr-3 text-right">Facturación</th>
-              <th className="py-1.5 pr-3 text-right">% del total</th>
-              <th className="py-1.5 pr-3 text-right">IVA incluido</th>
-              <th className="py-1.5 text-right">Comisión datáfono</th>
-            </tr>
-          </thead>
-          <tbody className="text-stone-700">
-            {formas.map((f) => (
-              <tr key={f} className="border-b border-stone-100">
-                <td className="py-1.5 pr-3 font-medium text-stone-900">{etiquetaFormaPago(f)}</td>
-                <td className="py-1.5 pr-3 text-right">{euros(porForma[f])}</td>
-                <td className="py-1.5 pr-3 text-right text-stone-500">{pct(porForma[f])}</td>
-                <td className="py-1.5 pr-3 text-right">{euros(ivaPorForma[f])}</td>
-                <td className="py-1.5 text-right">
-                  {f !== "tarjeta" ? (
-                    <span className="text-stone-300">—</span>
-                  ) : comisionPct === null ? (
-                    <span className="text-xs text-stone-400">escribe el % arriba</span>
-                  ) : (
-                    <span className="text-red-600">
-                      {euros(comisionTarjeta)} <span className="text-[11px] text-stone-400">({comisionPct.toLocaleString("es-ES")} %)</span>
-                    </span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="font-semibold text-stone-900">
-              <td className="pt-1.5 pr-3">Total</td>
-              <td className="pt-1.5 pr-3 text-right">{euros(facturacionCentimos)}</td>
-              <td className="pt-1.5 pr-3 text-right text-stone-500">{facturacionCentimos > 0 ? "100 %" : "—"}</td>
-              <td className="pt-1.5 pr-3 text-right">{euros(ivaTotalCentimos)}</td>
-              <td className="pt-1.5 text-right text-red-600">{comisionPct === null ? "" : euros(comisionTarjeta)}</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-      <p className="mt-1 text-[11px] text-stone-400">
-        Informativo: el IVA a pagar del trimestre se calcula sobre el total (todas las formas de pago) menos el IVA de los gastos.
-      </p>
+    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-stone-200 px-4 py-2 text-sm">
+      <span className="font-mono text-[10px] uppercase tracking-wider text-stone-500">
+        {todas ? "Facturación del trimestre" : `Cobrado con ${etiquetaFormaPago(filtro).toLowerCase()}`}
+      </span>
+      <span className="font-semibold text-stone-900">{euros(facturacion)}</span>
+      {!todas && <span className="text-stone-500">{pct.toLocaleString("es-ES")} % del total</span>}
+      <span className="text-stone-600">
+        IVA incluido <span className="font-medium text-stone-900">{euros(iva)}</span>
+      </span>
+      {filtro === "tarjeta" && comisionPct !== null && (
+        <span className="text-stone-600">
+          comisión datáfono <span className="font-medium text-red-600">{euros(Math.round((facturacion * comisionPct) / 100))}</span>
+        </span>
+      )}
+      {!todas && <span className="text-[11px] text-stone-400">de un total de {euros(facturacionCentimos)}</span>}
     </div>
   );
 }
