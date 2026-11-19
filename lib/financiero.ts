@@ -405,13 +405,8 @@ export function construirDatosFinanciero(params: {
 // Beneficio neto (pestaña "Beneficio Neto ★" dentro de Financiero)
 // ---------------------------------------------------------------------------
 
-/**
- * Impuesto de Sociedades sobre el beneficio (David opera como SL). Igual
- * que en el dashboard financiero anterior: en 0 y "pendiente" hasta que la
- * gestoría confirme el tipo — entonces basta con poner aquí el porcentaje
- * (p. ej. 25) y `pendiente: false`.
- */
-export const IMPUESTO_SOCIEDADES = { porcentaje: 0, pendiente: true };
+// Sin Impuesto de Sociedades (pedido del dueño, 19/11/2026): el beneficio
+// neto es lo que queda después de IVA, comisiones y gastos.
 
 export interface BeneficioNeto {
   /** Cuántos meses suma (1 = un mes; más = un periodo, p. ej. el TOTAL del año). */
@@ -424,23 +419,20 @@ export interface BeneficioNeto {
   comisionesCentimos: number;
   gastosCentimos: number;
   gastosPorCategoria: Record<CategoriaGasto, number>;
-  beneficioAntesCentimos: number;
-  impuestoCentimos: number;
+  /** Facturación − IVA a Hacienda − comisiones − gastos. */
   beneficioNetoCentimos: number;
   /** Beneficio neto / facturación, en % con un decimal. null sin facturación. */
   margenPct: number | null;
 }
 
-/** Suma unos meses y calcula su beneficio neto (el impuesto solo se paga sobre beneficio positivo). */
-export function calcularBeneficioNeto(meses: MesFinanciero[], impuestoPorcentaje: number = IMPUESTO_SOCIEDADES.porcentaje): BeneficioNeto {
+/** Suma unos meses y calcula su beneficio neto. */
+export function calcularBeneficioNeto(meses: MesFinanciero[]): BeneficioNeto {
   const suma = (f: (m: MesFinanciero) => number) => meses.reduce((acc, m) => acc + f(m), 0);
   const gastosPorCategoria = Object.fromEntries(
     CATEGORIAS_GASTO.map((c) => [c.valor, suma((m) => m.gastosPorCategoria[c.valor])]),
   ) as Record<CategoriaGasto, number>;
   const facturacionCentimos = suma((m) => m.facturacionCentimos);
-  const beneficioAntesCentimos = suma((m) => m.resultadoCentimos);
-  const impuestoCentimos = Math.round((Math.max(0, beneficioAntesCentimos) * impuestoPorcentaje) / 100);
-  const beneficioNetoCentimos = beneficioAntesCentimos - impuestoCentimos;
+  const beneficioNetoCentimos = suma((m) => m.resultadoCentimos);
   return {
     meses: meses.length,
     facturacionCentimos,
@@ -451,8 +443,6 @@ export function calcularBeneficioNeto(meses: MesFinanciero[], impuestoPorcentaje
     comisionesCentimos: suma((m) => m.comisionesCentimos),
     gastosCentimos: suma((m) => m.gastosCentimos),
     gastosPorCategoria,
-    beneficioAntesCentimos,
-    impuestoCentimos,
     beneficioNetoCentimos,
     margenPct: facturacionCentimos > 0 ? Math.round((beneficioNetoCentimos / facturacionCentimos) * 1000) / 10 : null,
   };
@@ -465,8 +455,12 @@ export function calcularBeneficioNeto(meses: MesFinanciero[], impuestoPorcentaje
 export interface IvaTrimestre {
   anio: number;
   trimestre: 1 | 2 | 3 | 4;
-  /** Meses del trimestre que lleva Financiero (el 4T de 2026 empieza en octubre). */
+  /** Los 3 meses del trimestre ("YYYY-MM"). */
   meses: string[];
+  /** Meses del trimestre con datos en Financiero (el 4T de 2026 empieza en octubre). */
+  mesesConDatos: string[];
+  /** true si el trimestre entero es anterior a MES_INICIO_FINANCIERO (no hay datos en este sistema). */
+  antesDeFinanciero: boolean;
   cobradoCentimos: number;
   gastosCentimos: number;
   /** Cobrado − de los gastos. Negativo = sale a devolver / compensar. */
@@ -477,29 +471,29 @@ export interface IvaTrimestre {
 
 const PLAZOS_303 = ["del 1 al 20 de abril", "del 1 al 20 de julio", "del 1 al 20 de octubre", "del 1 al 30 de enero"];
 
-/** Agrupa por trimestre los meses de un año (los de `anual`, ya desde MES_INICIO_FINANCIERO). */
-export function ivaPorTrimestre(anual: MesFinanciero[]): IvaTrimestre[] {
-  const porTrimestre = new Map<number, MesFinanciero[]>();
-  for (const m of anual) {
-    const t = Math.ceil(Number(m.mes.slice(5, 7)) / 3);
-    porTrimestre.set(t, [...(porTrimestre.get(t) ?? []), m]);
-  }
-  return [...porTrimestre.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([t, meses]) => {
-      const anio = Number(meses[0].mes.slice(0, 4));
-      const cobrado = meses.reduce((acc, m) => acc + m.ivaCobradoCentimos, 0);
-      const gastos = meses.reduce((acc, m) => acc + m.ivaGastosCentimos, 0);
-      return {
-        anio,
-        trimestre: t as 1 | 2 | 3 | 4,
-        meses: meses.map((m) => m.mes),
-        cobradoCentimos: cobrado,
-        gastosCentimos: gastos,
-        aPagarCentimos: cobrado - gastos,
-        plazo: `${PLAZOS_303[t - 1]} de ${t === 4 ? anio + 1 : anio}`,
-      };
-    });
+/**
+ * Los 4 trimestres de un año, siempre (1T a 4T), con el IVA de los meses
+ * que lleva Financiero (`anual`). Los trimestres anteriores a
+ * MES_INICIO_FINANCIERO salen a cero y marcados como antesDeFinanciero.
+ */
+export function ivaPorTrimestre(anual: MesFinanciero[], anio: number): IvaTrimestre[] {
+  return ([1, 2, 3, 4] as const).map((t) => {
+    const meses = [0, 1, 2].map((i) => `${anio}-${String((t - 1) * 3 + i + 1).padStart(2, "0")}`);
+    const conDatos = anual.filter((m) => meses.includes(m.mes));
+    const cobrado = conDatos.reduce((acc, m) => acc + m.ivaCobradoCentimos, 0);
+    const gastos = conDatos.reduce((acc, m) => acc + m.ivaGastosCentimos, 0);
+    return {
+      anio,
+      trimestre: t,
+      meses,
+      mesesConDatos: conDatos.map((m) => m.mes),
+      antesDeFinanciero: meses[2] < MES_INICIO_FINANCIERO,
+      cobradoCentimos: cobrado,
+      gastosCentimos: gastos,
+      aPagarCentimos: cobrado - gastos,
+      plazo: `${PLAZOS_303[t - 1]} de ${t === 4 ? anio + 1 : anio}`,
+    };
+  });
 }
 
 export function mesAnteriorStr(mes: string): string {

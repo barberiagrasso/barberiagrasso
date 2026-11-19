@@ -240,23 +240,13 @@ describe("calcularBeneficioNeto", () => {
     expect(b.facturacionCentimos).toBe(1815000);
     expect(b.ivaCentimos).toBe(315000);
     expect(b.gastosPorCategoria.fijo).toBe(900000);
-    expect(b.beneficioAntesCentimos).toBe(600000);
+    expect(b.beneficioNetoCentimos).toBe(600000); // 7.000 € − 1.000 €
     expect(b.citas).toBe(20);
   });
 
-  it("con el Impuesto de Sociedades pendiente (0 %), el neto es el beneficio antes de impuestos", () => {
-    const b = calcularBeneficioNeto([mes("2026-10", 1210000, 300000)]);
-    expect(b.impuestoCentimos).toBe(0);
-    expect(b.beneficioNetoCentimos).toBe(b.beneficioAntesCentimos);
-  });
-
-  it("con un tipo (p. ej. 25 %) se paga solo sobre beneficio positivo", () => {
-    const positivo = calcularBeneficioNeto([mes("2026-10", 1210000, 300000)], 25);
-    expect(positivo.impuestoCentimos).toBe(175000); // 25 % de 7.000 €
-    expect(positivo.beneficioNetoCentimos).toBe(525000);
-    const negativo = calcularBeneficioNeto([mes("2026-11", 605000, 600000)], 25);
-    expect(negativo.impuestoCentimos).toBe(0);
-    expect(negativo.beneficioNetoCentimos).toBe(-100000);
+  it("el beneficio neto es lo que queda después de IVA, comisiones y gastos (sin Impuesto de Sociedades)", () => {
+    expect(calcularBeneficioNeto([mes("2026-10", 1210000, 300000)]).beneficioNetoCentimos).toBe(700000);
+    expect(calcularBeneficioNeto([mes("2026-11", 605000, 600000)]).beneficioNetoCentimos).toBe(-100000);
   });
 
   it("margen = beneficio neto / facturación; sin meses todo es 0 y el margen null", () => {
@@ -271,27 +261,29 @@ describe("IVA por trimestre (modelo 303)", () => {
   const mes = (m: string, facturacion: number, gastoConIva: number) =>
     calcularMes({ mes: m, facturacionCentimos: facturacion, citas: 1, comisionesCentimos: 0, gastos: [gasto({ fecha: `${m}-05`, importeCentimos: gastoConIva })] });
 
-  it("2026 solo tiene el 4T (octubre a diciembre) y se presenta en enero de 2027", () => {
-    const t = ivaPorTrimestre([mes("2026-10", 121000, 12100), mes("2026-11", 242000, 0), mes("2026-12", 0, 0)]);
-    expect(t).toHaveLength(1);
-    expect(t[0].trimestre).toBe(4);
-    expect(t[0].meses).toEqual(["2026-10", "2026-11", "2026-12"]);
-    expect(t[0].cobradoCentimos).toBe(21000 + 42000);
-    expect(t[0].gastosCentimos).toBe(2100);
-    expect(t[0].aPagarCentimos).toBe(63000 - 2100);
-    expect(t[0].plazo).toBe("del 1 al 30 de enero de 2027");
+  it("siempre da los 4 trimestres; en 2026, del 1T al 3T son anteriores a Financiero", () => {
+    const t = ivaPorTrimestre([mes("2026-10", 121000, 12100), mes("2026-11", 242000, 0), mes("2026-12", 0, 0)], 2026);
+    expect(t.map((x) => x.trimestre)).toEqual([1, 2, 3, 4]);
+    expect(t.map((x) => x.antesDeFinanciero)).toEqual([true, true, true, false]);
+    expect(t[0]).toMatchObject({ meses: ["2026-01", "2026-02", "2026-03"], mesesConDatos: [], aPagarCentimos: 0 });
+    expect(t[3].mesesConDatos).toEqual(["2026-10", "2026-11", "2026-12"]);
+    expect(t[3].cobradoCentimos).toBe(21000 + 42000);
+    expect(t[3].gastosCentimos).toBe(2100);
+    expect(t[3].aPagarCentimos).toBe(63000 - 2100);
+    expect(t[3].plazo).toBe("del 1 al 30 de enero de 2027");
   });
 
-  it("un año completo da 4 trimestres con su plazo", () => {
+  it("un año completo reparte cada mes en su trimestre, con su plazo", () => {
     const anual = Array.from({ length: 12 }, (_, i) => mes(`2027-${String(i + 1).padStart(2, "0")}`, 121000, 0));
-    const t = ivaPorTrimestre(anual);
-    expect(t.map((x) => x.trimestre)).toEqual([1, 2, 3, 4]);
+    const t = ivaPorTrimestre(anual, 2027);
+    expect(t.every((x) => !x.antesDeFinanciero && x.mesesConDatos.length === 3)).toBe(true);
     expect(t[0].aPagarCentimos).toBe(3 * 21000);
     expect(t[0].plazo).toBe("del 1 al 20 de abril de 2027");
+    expect(t[2].plazo).toBe("del 1 al 20 de octubre de 2027");
   });
 
   it("si los gastos llevan más IVA que lo cobrado, sale negativo (a compensar)", () => {
-    expect(ivaPorTrimestre([mes("2027-01", 0, 121000)])[0].aPagarCentimos).toBe(-21000);
+    expect(ivaPorTrimestre([mes("2027-01", 0, 121000)], 2027)[0].aPagarCentimos).toBe(-21000);
   });
 
   it("reconoce los pagos de impuestos y seguros como gastos sin IVA", () => {

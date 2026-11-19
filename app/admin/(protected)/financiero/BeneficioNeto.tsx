@@ -2,8 +2,9 @@
 
 // Pestaña "Beneficio Neto ★" dentro de Financiero: el año de UNA barbería
 // (la elegida arriba), mes a mes y en total, hasta el beneficio neto
-// después del Impuesto de Sociedades, más la estimación del IVA que se
-// paga cada trimestre (modelo 303). Basada en la página Beneficio Neto del
+// (facturación − IVA − comisiones − gastos; sin Impuesto de Sociedades, a
+// petición del dueño), más la estimación del IVA que se paga cada
+// trimestre (modelo 303). Basada en la página Beneficio Neto del
 // dashboard financiero anterior (grasso-saas), con los datos que ya tiene
 // este sistema.
 
@@ -13,7 +14,6 @@ import { euros } from "@/lib/formato";
 import { etiquetaMes, mesActualStr } from "@/lib/comisiones";
 import {
   CATEGORIAS_GASTO,
-  IMPUESTO_SOCIEDADES,
   MES_INICIO_FINANCIERO,
   aniosFinanciero,
   calcularBeneficioNeto,
@@ -184,14 +184,8 @@ function Contenido({
       )}
 
       {/* --- Números clave --- */}
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
         <TarjetaKPI etiqueta="Facturación" valor={sinDatos ? "—" : euros(b.facturacionCentimos)} subtitulo={periodo} />
-        <TarjetaKPI etiqueta="Beneficio antes de impuestos" valor={sinDatos ? "—" : euros(b.beneficioAntesCentimos)} subtitulo="de esta barbería" />
-        <TarjetaKPI
-          etiqueta="Impuesto de Sociedades"
-          valor={sinDatos ? "—" : euros(b.impuestoCentimos)}
-          subtitulo={IMPUESTO_SOCIEDADES.pendiente ? "pendiente de confirmar" : `tipo ${pct(IMPUESTO_SOCIEDADES.porcentaje)}`}
-        />
         <TarjetaKPI
           etiqueta="Beneficio neto"
           valor={sinDatos ? "—" : euros(b.beneficioNetoCentimos)}
@@ -211,10 +205,8 @@ function Contenido({
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-5">
-        <CuentaResultados b={b} sinDatos={sinDatos} avisoSinGastos={avisoSinGastos.map((m) => etiquetaMes(m.mes).split(" ")[0]).join(", ")} />
-        <IvaTrimestral meses={meses} mesActual={mesActual} />
-      </div>
+      <CuentaResultados b={b} sinDatos={sinDatos} avisoSinGastos={avisoSinGastos.map((m) => etiquetaMes(m.mes).split(" ")[0]).join(", ")} />
+      <IvaTrimestral meses={meses} mesActual={mesActual} anio={anio} />
 
       <TarjetaGrafica titulo={`Beneficio neto de cada mes · ${nombreSede} ${anio}`}>
         <ResponsiveContainer width="100%" height={220}>
@@ -259,7 +251,7 @@ function CuentaResultados({ b, sinDatos, avisoSinGastos }: { b: TotalesBeneficio
   );
 
   return (
-    <div className="rounded-lg border border-stone-200 bg-white p-5 md:col-span-3">
+    <div className="rounded-lg border border-stone-200 bg-white p-5">
       <div className="mb-2 font-mono text-xs uppercase tracking-wider text-stone-500">Cuenta de resultados</div>
       {linea("Facturación (lo cobrado, con IVA)", b.facturacionCentimos)}
       {linea(
@@ -274,46 +266,68 @@ function CuentaResultados({ b, sinDatos, avisoSinGastos }: { b: TotalesBeneficio
       {CATEGORIAS_GASTO.filter((c) => b.gastosPorCategoria[c.valor] > 0).map((c) => (
         <div key={c.valor}>{linea(c.etiqueta, b.gastosPorCategoria[c.valor], { sangria: true })}</div>
       ))}
-      {linea("= Beneficio antes de impuestos", b.beneficioAntesCentimos, { fuerte: true, color: colorSigno(b.beneficioAntesCentimos) })}
-      {linea(
-        `Impuesto de Sociedades${IMPUESTO_SOCIEDADES.pendiente ? " (pendiente de confirmar)" : ` (${pct(IMPUESTO_SOCIEDADES.porcentaje)})`}`,
-        b.impuestoCentimos,
-        { resta: true },
-      )}
-      <div className="mt-1 flex items-baseline justify-between rounded-md bg-emerald-50 px-2 py-2">
+      <div
+        className={
+          "mt-2 flex items-baseline justify-between rounded-md border-t-2 border-stone-200 px-2 py-2 " +
+          (b.beneficioNetoCentimos >= 0 ? "bg-emerald-50" : "bg-red-50")
+        }
+      >
         <span className="font-bold text-stone-900">= BENEFICIO NETO</span>
         <span className={"text-lg font-bold " + colorSigno(b.beneficioNetoCentimos)}>{sinDatos ? "—" : euros(b.beneficioNetoCentimos)}</span>
       </div>
-      <p className="mt-3 text-xs text-stone-400">
-        {IMPUESTO_SOCIEDADES.pendiente &&
-          "El Impuesto de Sociedades está a 0 hasta que la gestoría confirme el tipo, así que de momento el beneficio neto es el beneficio antes de impuestos. "}
-        {avisoSinGastos && <span className="text-amber-700">⚠ Sin gastos apuntados en {avisoSinGastos}: ese beneficio sale más alto de lo real.</span>}
-      </p>
+      {avisoSinGastos && (
+        <p className="mt-3 text-xs text-amber-700">⚠ Sin gastos apuntados en {avisoSinGastos}: ese beneficio sale más alto de lo real.</p>
+      )}
     </div>
   );
 }
 
-function IvaTrimestral({ meses, mesActual }: { meses: MesFinanciero[]; mesActual: string }) {
-  const trimestres = ivaPorTrimestre(meses);
+function IvaTrimestral({ meses, mesActual, anio }: { meses: MesFinanciero[]; mesActual: string; anio: number }) {
+  const trimestres = ivaPorTrimestre(meses.filter((m) => m.mes <= mesActual), anio);
+  const conDatos = trimestres.filter((t) => t.mesesConDatos.length > 0);
+  const totalCobrado = conDatos.reduce((acc, t) => acc + t.cobradoCentimos, 0);
+  const totalGastos = conDatos.reduce((acc, t) => acc + t.gastosCentimos, 0);
+  const totalAPagar = totalCobrado - totalGastos;
+
   return (
-    <div className="rounded-lg border border-stone-200 bg-white p-5 md:col-span-2">
-      <div className="mb-1 font-mono text-xs uppercase tracking-wider text-stone-500">IVA de cada trimestre</div>
-      <p className="mb-3 text-xs text-stone-400">Estimación del modelo 303: el IVA de las citas cobradas menos el de los gastos con IVA.</p>
-      <div className="space-y-3">
+    <div className="rounded-lg border border-stone-200 bg-white p-5">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <div className="font-mono text-xs uppercase tracking-wider text-stone-500">IVA de los 4 trimestres · {anio}</div>
+          <p className="text-xs text-stone-400">Estimación del modelo 303: el IVA de las citas cobradas menos el de los gastos con IVA.</p>
+        </div>
+        {conDatos.length > 0 && (
+          <div className="text-sm text-stone-600">
+            Total {anio}: <span className={"font-bold " + (totalAPagar >= 0 ? "text-red-600" : "text-emerald-700")}>{euros(Math.abs(totalAPagar))}</span>{" "}
+            {totalAPagar >= 0 ? "a pagar" : "a compensar"}
+          </div>
+        )}
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {trimestres.map((t) => {
           const empezado = t.meses[0] <= mesActual;
-          const cerrado = t.meses[t.meses.length - 1] < mesActual;
+          const cerrado = t.meses[2] < mesActual;
+          const estado = t.antesDeFinanciero ? "sin datos" : !empezado ? "por llegar" : cerrado ? "cerrado" : "en curso";
+          const conCifras = !t.antesDeFinanciero && empezado;
           return (
-            <div key={t.trimestre} className={"rounded-md border p-3 " + (empezado && !cerrado ? "border-brand-yellow" : "border-stone-200")}>
+            <div
+              key={t.trimestre}
+              className={
+                "flex flex-col rounded-md border p-3 " +
+                (t.antesDeFinanciero ? "border-dashed border-stone-200 bg-stone-50" : empezado && !cerrado ? "border-brand-yellow" : "border-stone-200")
+              }
+            >
               <div className="flex items-baseline justify-between">
-                <span className="font-semibold text-stone-900">
-                  {t.trimestre}T {t.anio} <span className="text-xs font-normal text-stone-400">{t.meses.map(corto).join(" · ")}</span>
+                <span className={"text-lg font-bold " + (t.antesDeFinanciero ? "text-stone-400" : "text-stone-900")}>
+                  {t.trimestre}T <span className="text-xs font-normal text-stone-400">{t.meses.map(corto).join(" · ")}</span>
                 </span>
-                <span className="text-[11px] uppercase tracking-wider text-stone-400">{!empezado ? "por llegar" : cerrado ? "cerrado" : "en curso"}</span>
+                <span className="text-[10px] uppercase tracking-wider text-stone-400">{estado}</span>
               </div>
-              {empezado ? (
-                <>
-                  <div className="mt-1 flex justify-between text-xs text-stone-500">
+
+              {conCifras ? (
+                <div className="mt-2 space-y-0.5">
+                  <div className="flex justify-between text-xs text-stone-500">
                     <span>IVA cobrado</span>
                     <span>{euros(t.cobradoCentimos)}</span>
                   </div>
@@ -321,15 +335,24 @@ function IvaTrimestral({ meses, mesActual }: { meses: MesFinanciero[]; mesActual
                     <span>− IVA de los gastos</span>
                     <span>{euros(t.gastosCentimos)}</span>
                   </div>
-                  <div className="mt-1 flex items-baseline justify-between">
+                  <div className="flex items-baseline justify-between border-t border-stone-100 pt-1">
                     <span className="text-sm text-stone-700">{t.aPagarCentimos >= 0 ? "A pagar" : "A compensar"}</span>
-                    <span className={"font-bold " + (t.aPagarCentimos >= 0 ? "text-red-600" : "text-emerald-700")}>{euros(Math.abs(t.aPagarCentimos))}</span>
+                    <span className={"text-lg font-bold " + (t.aPagarCentimos >= 0 ? "text-red-600" : "text-emerald-700")}>
+                      {euros(Math.abs(t.aPagarCentimos))}
+                    </span>
                   </div>
-                </>
+                </div>
               ) : (
-                <p className="mt-1 text-xs text-stone-400">Se calculará cuando empiece el trimestre.</p>
+                <p className="mt-2 flex-1 text-xs text-stone-400">
+                  {t.antesDeFinanciero
+                    ? "Antes de que empezara Financiero (octubre de 2026): este sistema no tiene datos de estos meses."
+                    : "Se calculará cuando empiece el trimestre."}
+                </p>
               )}
-              <p className="mt-1 text-[11px] text-stone-400">Se presenta {t.plazo}{empezado && !cerrado ? " · todavía puede cambiar" : ""}</p>
+              <p className="mt-2 text-[11px] text-stone-400">
+                Se presenta {t.plazo}
+                {empezado && !cerrado && !t.antesDeFinanciero ? " · todavía puede cambiar" : ""}
+              </p>
             </div>
           );
         })}
@@ -362,8 +385,6 @@ function TablaMesAMes({
     { etiqueta: "− IVA a Hacienda", valor: (b) => b.ivaCentimos, resta: true },
     { etiqueta: "− Comisiones", valor: (b) => b.comisionesCentimos, resta: true },
     { etiqueta: "− Gastos", valor: (b) => b.gastosCentimos, resta: true },
-    { etiqueta: "= Beneficio antes de impuestos", valor: (b) => b.beneficioAntesCentimos, fuerte: true },
-    { etiqueta: "− Impuesto de Sociedades", valor: (b) => b.impuestoCentimos, resta: true },
     { etiqueta: "= BENEFICIO NETO", valor: (b) => b.beneficioNetoCentimos, fuerte: true },
   ];
   const celda = (v: number | null, f: (typeof filas)[number]) => {
