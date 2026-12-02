@@ -110,3 +110,17 @@ David ("barberiagrasso's Org") para que la base de datos sea suya.
 - Resumen semanal "Grasso CEO IA" para David por WhatsApp.
 
 Análisis técnico de Rendimiento: `docs/grasso-performance-ia.md`.
+
+
+## Seguridad (02/12/2026) — para Diego
+
+Detalle completo y estados en `docs/SEGURIDAD.md` (rama `seguridad/endurecimiento`, pendiente de aprobar por David). Las tareas siguientes también salen en `/admin/pendientes`:
+
+- [ ] Crear y activar la plantilla de WhatsApp del código de acceso (si no, los clientes existentes no pueden entrar desde otro móvil).
+- [ ] Poner `NEXT_PUBLIC_WHATSAPP_ATENCION` en Vercel y redesplegar.
+- [ ] Activar 2FA (TOTP) en Supabase Auth para el panel; luego David programa la pantalla y la exigencia en servidor.
+- [ ] Vercel → Firewall: Bot Protection + límite de peticiones en `/api/*` y `/admin/login` (comprobar antes que el plan lo incluye).
+- [ ] GitHub: proteger `main`, activar Secret scanning y Push protection.
+- [ ] Comprobar copias de seguridad de Supabase y probar una restauración.
+- [ ] Comprobar la CSP en modo informe (consola del navegador) y pedir que se active como obligatoria.
+- [ ] Decidir el dominio oficial y configurarlo en Vercel.

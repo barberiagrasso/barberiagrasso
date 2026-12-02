@@ -27,7 +27,70 @@ export async function pendientesAbiertos(): Promise<Pendiente[]> {
     existeTabla("producto_stock_sede"),
     existeTabla("portafolio_fotos"),
   ]);
+  const { data: plantillaCodigo } = await createAdminClient()
+    .from("plantillas_whatsapp")
+    .select("id")
+    .in("tipo", ["codigo_acceso", "recuperacion_password"])
+    .eq("activa", true)
+    .limit(1)
+    .maybeSingle();
   const lista: (Pendiente | false)[] = [
+    !plantillaCodigo && {
+      id: "plantilla-codigo",
+      prioridad: "urgente",
+      titulo: "Crear y activar la plantilla de WhatsApp del código de acceso",
+      porQue: "Sin ella ningún cliente que ya existía puede entrar a su perfil desde otro móvil: el código de 6 dígitos no se envía.",
+      como: "Meta Business → Plantillas de WhatsApp → crear una de tipo Autenticación/Utilidad con el código como variable → esperar aprobación → en /admin/plantillas darla de alta con tipo codigo_acceso y marcarla activa.",
+    },
+    !process.env.NEXT_PUBLIC_WHATSAPP_ATENCION && {
+      id: "whatsapp-atencion",
+      prioridad: "importante",
+      titulo: "Poner NEXT_PUBLIC_WHATSAPP_ATENCION en Vercel",
+      porQue: "Es el número al que escribe un cliente cuando no le llega el código; lo atiende la IA. Sin él no sale el enlace de ayuda.",
+      como: "Vercel → Settings → Environment Variables → NEXT_PUBLIC_WHATSAPP_ATENCION = número de WhatsApp de la barbería con prefijo y sin signos (ej. 34600111222) → volver a desplegar.",
+    },
+    {
+      id: "mfa-admin",
+      prioridad: "urgente",
+      titulo: "Activar la verificación en dos pasos (2FA) para el panel",
+      porQue: "Si alguien consigue la contraseña de un administrador entra a todos los datos de clientes y caja. Con 2FA, la contraseña sola no basta.",
+      como: "Supabase → Authentication → Multi-Factor → activar TOTP. Después avisar a David para que se programe la pantalla de alta y se exija en el servidor. Cuando esté, quitar esta tarea.",
+    },
+    {
+      id: "firewall-vercel",
+      prioridad: "importante",
+      titulo: "Activar el cortafuegos de Vercel y limitar peticiones",
+      porQue: "Frena robots y ataques que saturan la web (ej. miles de peticiones al calendario o al login).",
+      como: "Vercel → proyecto → Firewall → activar Bot Protection y crear una regla de límite (Rate Limit) para /api/* (p. ej. 100 por minuto por IP) y /admin/login (p. ej. 10 por minuto). Mirar si el plan lo incluye antes de activar nada de pago.",
+    },
+    {
+      id: "proteger-main",
+      prioridad: "importante",
+      titulo: "Proteger la rama main y activar escaneo de secretos en GitHub",
+      porQue: "Evita que alguien suba código sin revisar a producción y avisa si se cuelan claves.",
+      como: "GitHub → Settings → Branches → Add rule para main (exigir que pase el CI) y Code security → activar Secret scanning y Push protection.",
+    },
+    {
+      id: "copias-supabase",
+      prioridad: "importante",
+      titulo: "Comprobar copias de seguridad y probar una restauración",
+      porQue: "Si se pierde o se corrompe la base de datos hay que poder recuperarla.",
+      como: "Supabase → Database → Backups: ver que hay copias diarias (plan Pro) y comprobar que el workflow Backup de GitHub Actions termina en verde. Probar restaurar en un proyecto aparte.",
+    },
+    {
+      id: "csp-obligatoria",
+      prioridad: "importante",
+      titulo: "Pasar la política de contenido (CSP) de 'informe' a obligatoria",
+      porQue: "Ahora la CSP estricta solo avisa en la consola; cuando se compruebe que no bloquea nada legítimo, se hace obligatoria y protege de scripts inyectados.",
+      como: "Abrir la web en el móvil y el ordenador, recorrer reservar, perfil, tienda, panel; mirar la consola del navegador (avisos 'Content Security Policy'). Si no hay avisos legítimos, pedir a David que la active.",
+    },
+    {
+      id: "dominio-canonico",
+      prioridad: "importante",
+      titulo: "Decidir el dominio oficial (barberiagrasso.es o .vercel.app)",
+      porQue: "La web dice un dominio en las redes y otro en producción; hay que unificarlo y tener certificado para el definitivo.",
+      como: "Vercel → Settings → Domains → añadir barberiagrasso.es y marcarlo como principal; apuntar el DNS. Después avisar a David para ajustar enlaces.",
+    },
     {
       id: "is-admin",
       prioridad: "urgente",
