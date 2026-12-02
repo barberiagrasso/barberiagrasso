@@ -24,7 +24,10 @@ Importante: este informe no inventa resultados. No se ha podido probar contra la
 - ✅ `npm audit --audit-level=high` ya corre en cada subida (CI).
 - 🟡 Nuevo: Dependabot semanal y detección de secretos (gitleaks) en GitHub.
 - ⏳ Las rutas públicas `/api/disponibilidad*`, `/api/profesionales`, `/api/portafolio` no tienen límite de peticiones (solo leen datos públicos; riesgo bajo, pero conviene limitarlas).
-- ⏳ Registro de auditoría de acciones de administración y alertas al propietario (cambios de precios, puntos, exportaciones): existe `lib/auditoria.ts` parcial; falta cubrirlo todo.
+- 🟡 Registro de auditoría ampliado (02/12): ahora se anotan en `/admin/auditoria` la creación/edición de servicios y precios, tramos de comisión, equipo, saldo de clientes, tipos de bono, personal, productos y las exportaciones de clientes y de caja. Anota la petición autorizada (no el resultado). ⏳ Falta cubrir bonos/GrassoCoins manuales y campañas.
+- 🟡 Alerta de fuerza bruta (02/12): si el login del panel se bloquea por exceso de intentos, queda un aviso `[SEGURIDAD]` en Errores del panel (llega al propietario por el aviso de fallos). ⏳ Falta alerta de acceso desde dispositivo nuevo (necesita 2FA/registro de dispositivos).
+- ✅ Revisión IDOR: cancelar y reprogramar cita comprueban que la cita es del cliente con sesión.
+- 🟡 Lista de espera valida el email en servidor.
 
 ## Necesita tu intervención (no puedo hacerlo yo)
 

@@ -1,3 +1,4 @@
+import { registrarAuditoria } from "@/lib/auditoria";
 import { NextRequest, NextResponse } from "next/server";
 import { requireRolAdminApi, NoAutorizadoError } from "@/lib/adminApiAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -23,7 +24,8 @@ const PASSWORD_POR_DEFECTO = "123456";
  */
 export async function POST(request: NextRequest) {
   try {
-    await requireRolAdminApi();
+    const { admin: adminAud } = await requireRolAdminApi();
+    await registrarAuditoria({ adminId: adminAud.id, adminNombre: adminAud.nombre ?? "—", accion: "gestionar_equipo", entidad: "equipo", detalle: { nota: "petición autorizada" } });
   } catch (err) {
     if (err instanceof NoAutorizadoError) return NextResponse.json({ error: err.message }, { status: 401 });
     throw err;

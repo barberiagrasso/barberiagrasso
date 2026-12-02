@@ -1,3 +1,4 @@
+import { registrarAuditoria } from "@/lib/auditoria";
 import { NextRequest, NextResponse } from "next/server";
 import { requireRolAdminApi, NoAutorizadoError } from "@/lib/adminApiAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -8,7 +9,8 @@ export const dynamic = "force-dynamic";
 // para sustituir al Excel que se rellenaba a mano.
 export async function GET(request: NextRequest) {
   try {
-    await requireRolAdminApi();
+    const { admin: adminAud } = await requireRolAdminApi();
+    await registrarAuditoria({ adminId: adminAud.id, adminNombre: adminAud.nombre ?? "—", accion: "exportar_caja", entidad: "caja", detalle: { nota: "petición autorizada" } });
   } catch (err) {
     if (err instanceof NoAutorizadoError) return NextResponse.json({ error: err.message }, { status: 401 });
     throw err;

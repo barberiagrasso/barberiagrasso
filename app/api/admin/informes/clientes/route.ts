@@ -1,3 +1,4 @@
+import { registrarAuditoria } from "@/lib/auditoria";
 import { NextRequest, NextResponse } from "next/server";
 import { differenceInCalendarDays } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
@@ -49,7 +50,8 @@ function uno<T>(v: T | T[] | null): T | null {
  */
 export async function GET(request: NextRequest) {
   try {
-    await requireRolAdminApi();
+    const { admin: adminAud } = await requireRolAdminApi();
+    await registrarAuditoria({ adminId: adminAud.id, adminNombre: adminAud.nombre ?? "—", accion: "exportar_clientes", entidad: "clientes", detalle: { nota: "petición autorizada" } });
   } catch (err) {
     if (err instanceof NoAutorizadoError)
       return NextResponse.json({ error: err.message }, { status: 401 });

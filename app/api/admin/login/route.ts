@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { emailSinteticoParaUsuarioEquipo } from "@/lib/usuarioEquipo";
+import { registrarError } from "@/lib/errorLog";
 import { comprobarLimite, ipDePeticion, RESPUESTA_DEMASIADOS_INTENTOS } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +37,13 @@ export async function POST(request: NextRequest) {
     comprobarLimite(`admin-login:ip:${ipDePeticion(request)}`, { maxIntentos: 30, ventanaMinutos: 15 }),
   ]);
   if (!porCuenta.permitido || !porIp.permitido) {
+    // Aviso en el panel (Errores) y al propietario por el aviso de fallos:
+    // alguien está probando contraseñas. Sin contraseñas ni datos en el log.
+    await registrarError({
+      origen: "servidor",
+      mensaje: `[SEGURIDAD] Posible intento de fuerza bruta en el login del panel (${porCuenta.permitido ? "muchas cuentas desde una misma IP" : "muchos intentos sobre una cuenta"}). Se ha bloqueado temporalmente.`,
+      detalle: { ip: ipDePeticion(request) },
+    });
     return NextResponse.json(RESPUESTA_DEMASIADOS_INTENTOS, { status: 429 });
   }
 
