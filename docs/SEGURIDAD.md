@@ -1,6 +1,6 @@
 # Seguridad de Barbería Grasso — informe de estado
 
-Fecha: 01/12/2026 · Rama de pruebas: `seguridad/endurecimiento` (NO está en producción).
+Fecha: 01/12/2026 · Estado: fase 1 en producción desde el 02/12/2026 (rama `seguridad/endurecimiento` fusionada en main).
 Estados: ✅ implementado y verificado · 🟡 implementado, pendiente de verificar en la versión de pruebas · ⏳ pendiente de implementar · — no aplica.
 
 Importante: este informe no inventa resultados. No se ha podido probar contra la web real desde aquí (sin red), por eso lo nuevo está en 🟡 hasta que se compruebe en la versión de pruebas.
