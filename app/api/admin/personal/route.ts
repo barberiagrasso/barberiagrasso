@@ -73,8 +73,8 @@ export async function GET(request: NextRequest) {
 }
 
 // Solo el dueño cambia sueldos, metas y notas.
+export async function PUT(request: NextRequest) {
   let admin: { rol: string; id: string; nombre: string | null };
-  let admin: { rol: string };
   try {
     ({ admin } = await requireAdminApi());
     await registrarAuditoria({ adminId: admin.id, adminNombre: admin.nombre ?? "—", accion: "editar_personal", entidad: "personal", detalle: { nota: "petición autorizada" } });
