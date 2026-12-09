@@ -22,6 +22,7 @@ const SOLO_ADMIN = new Set([
   "/admin/mi-barberia",
   "/admin/errores",
   "/admin/rendimiento",
+  "/admin/financiero",
   "/admin/pendientes",
 ]);
 
@@ -56,6 +57,7 @@ const GRUPOS: { label: string; items: { href: string; label: string }[] }[] = [
     { href: "/admin/caja", label: "Caja" },
     { href: "/admin/rendimiento", label: "Rendimiento" },
     { href: "/admin/comisiones", label: "Comisiones" },
+    { href: "/admin/financiero", label: "Financiero" },
     { href: "/admin/informes", label: "Informes" },
     { href: "/admin/stock", label: "Stock" },
   ] },
