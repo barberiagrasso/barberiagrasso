@@ -1,3 +1,4 @@
+import { registrarAuditoria } from "@/lib/auditoria";
 import { NextRequest, NextResponse } from "next/server";
 import { requireRolAdminApi, NoAutorizadoError } from "@/lib/adminApiAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -10,7 +11,8 @@ export const dynamic = "force-dynamic";
 // ofrecerse en la reserva, pero el historial se mantiene intacto.
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    await requireRolAdminApi();
+    const { admin: adminAud } = await requireRolAdminApi();
+    await registrarAuditoria({ adminId: adminAud.id, adminNombre: adminAud.nombre ?? "—", accion: "editar_servicio", entidad: "servicio", detalle: { nota: "petición autorizada" } });
   } catch (err) {
     if (err instanceof NoAutorizadoError) return NextResponse.json({ error: err.message }, { status: 401 });
     throw err;

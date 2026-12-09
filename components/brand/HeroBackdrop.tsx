@@ -39,6 +39,16 @@ export function HeroBackdrop() {
       window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
+  // Solo se muestra el vídeo cuando de verdad está reproduciéndose; si no,
+  // queda la foto fija de debajo (en iPhone con ahorro de energía el
+  // navegador no deja arrancar vídeos solos y antes se veía parado).
+  const [reproduciendo, setReproduciendo] = useState<boolean[]>([]);
+  const marcar = (i: number, valor: boolean) =>
+    setReproduciendo((r) => {
+      const n = [...r];
+      n[i] = valor;
+      return n;
+    });
   // Al abrir la app solo se descarga el primer clip; los otros dos (casi
   // 1 MB más) esperan unos segundos para no frenar la carga de la
   // pantalla, que es lo que el cliente necesita ver primero.
@@ -48,19 +58,102 @@ export function HeroBackdrop() {
     return () => clearTimeout(id);
   }, []);
 
-  // A veces el navegador deja un vídeo en pausa por su cuenta (cambio de
-  // pestaña, ahorro de batería, algún hipo del autoplay al cargar) y,
-  // como aquí no hay controles ni nada que vuelva a darle a "play", se
-  // quedaría parado para siempre. Esto reintenta reanudarlo; si el
-  // navegador lo vuelve a bloquear no pasa nada, se reintenta en el
-  // próximo evento.
+  // A veces el navegador deja un vídeo en pausa o congelado por su cuenta
+  // (cambio de pestaña, ahorro de batería, red lenta, hipo del autoplay) y,
+  // como aquí no hay controles, se quedaría parado para siempre.
+  // Estas funciones lo reanudan y, si hace falta, lo recargan.
+  const ultimoTiempo = useRef<number[]>([]);
+  const congelado = useRef<number[]>([]);
+  const visible = useRef<boolean[]>([]);
+
   function intentarReanudar(video: HTMLVideoElement | null) {
-    if (video && video.paused) video.play().catch(() => {});
+    if (!video) return;
+    // iOS solo deja arrancar solo si el silencio está puesto como propiedad
+    // (React a veces solo pone el atributo).
+    video.muted = true;
+    video.defaultMuted = true;
+    if (video.paused || video.ended) video.play().catch(() => {});
+  }
+
+  function recargar(video: HTMLVideoElement | null) {
+    if (!video) return;
+    try {
+      video.load();
+    } catch {}
+    intentarReanudar(video);
   }
 
   function reanudarTodos() {
     videoRefs.current.forEach(intentarReanudar);
   }
+
+  function ponerVisible(i: number, valor: boolean) {
+    if (visible.current[i] === valor) return;
+    visible.current[i] = valor;
+    marcar(i, valor);
+  }
+
+  // Vigilante: cada 1,5 s comprueba que el tiempo de cada vídeo avanza de
+  // verdad. Si no avanza, oculta ese vídeo (se ve la foto, nunca un
+  // fotograma congelado) e intenta arreglarlo: primero play(), y si sigue
+  // igual, recarga el vídeo.
+  useEffect(() => {
+    if (movimientoReducido) return;
+    const id = setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      videoRefs.current.forEach((v, i) => {
+        if (!v) return;
+        const antes = ultimoTiempo.current[i] ?? -1;
+        const ahora = v.currentTime;
+        ultimoTiempo.current[i] = ahora;
+        const avanza =
+          !v.paused && !v.ended && v.readyState >= 2 && Math.abs(ahora - antes) > 0.05;
+        if (avanza) {
+          congelado.current[i] = 0;
+          ponerVisible(i, true);
+          return;
+        }
+        const n = (congelado.current[i] ?? 0) + 1;
+        congelado.current[i] = n;
+        if (n >= 2) ponerVisible(i, false);
+        if (n === 1 || n === 2) intentarReanudar(v);
+        else if (n >= 3 && n % 3 === 0) {
+          // Sigue sin avanzar: recarga completa del vídeo.
+          recargar(v);
+        } else intentarReanudar(v);
+      });
+    }, 1500);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [movimientoReducido, cargarResto]);
+
+  // Reintentos al volver a la página, recuperar el foco o tocar la
+  // pantalla (el modo de bajo consumo de iPhone solo deja arrancar tras un
+  // gesto del usuario).
+  useEffect(() => {
+    if (movimientoReducido) return;
+    const reintentar = () => reanudarTodos();
+    const onVis = () => {
+      if (document.visibilityState === "visible") reanudarTodos();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("pageshow", reintentar);
+    window.addEventListener("focus", reintentar);
+    window.addEventListener("online", reintentar);
+    window.addEventListener("touchstart", reintentar, { passive: true });
+    window.addEventListener("click", reintentar, { passive: true });
+    window.addEventListener("scroll", reintentar, { passive: true });
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("pageshow", reintentar);
+      window.removeEventListener("focus", reintentar);
+      window.removeEventListener("online", reintentar);
+      window.removeEventListener("touchstart", reintentar);
+      window.removeEventListener("click", reintentar);
+      window.removeEventListener("scroll", reintentar);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [movimientoReducido]);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -77,31 +170,27 @@ export function HeroBackdrop() {
     return () => clearInterval(id);
   }, [movimientoReducido]);
 
-  // Cada vez que toca cambiar de clip nos aseguramos de que el nuevo
-  // (y, ya de paso, el resto) esté reproduciéndose de verdad.
+  // Al cambiar de clip nos aseguramos de que el nuevo esté reproduciéndose.
   useEffect(() => {
     reanudarTodos();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activo]);
-
-  // Al volver a esta pestaña tras estar en segundo plano, algunos
-  // navegadores dejan los vídeos pausados aunque autoplay/loop sigan
-  // activos — se reintenta en cuanto vuelve a estar visible.
-  useEffect(() => {
-    function onVisibilityChange() {
-      if (document.visibilityState === "visible") reanudarTodos();
-    }
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () =>
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   return (
     <div
       aria-hidden="true"
       className="absolute inset-0 overflow-hidden bg-brand-black"
     >
+      {/* Foto fija de fondo: siempre visible si el vídeo no puede arrancar */}
+      {!movimientoReducido && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={CLIPS[activo].poster}
+          alt=""
+          className="absolute inset-0 h-full w-full scale-105 object-cover opacity-70 transition-opacity duration-[1800ms]"
+        />
+      )}
+
       {movimientoReducido ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -121,11 +210,27 @@ export function HeroBackdrop() {
             loop
             playsInline
             preload="auto"
-            poster={clip.poster}
+            onPlaying={() => {
+              ultimoTiempo.current[i] = -1;
+              congelado.current[i] = 0;
+            }}
             onPause={(e) => intentarReanudar(e.currentTarget)}
+            onWaiting={() => {
+              congelado.current[i] = Math.max(congelado.current[i] ?? 0, 1);
+            }}
+            onStalled={(e) => intentarReanudar(e.currentTarget)}
+            onSuspend={(e) => intentarReanudar(e.currentTarget)}
+            onEnded={(e) => intentarReanudar(e.currentTarget)}
+            onCanPlay={(e) => intentarReanudar(e.currentTarget)}
+            onError={(e) => {
+              ponerVisible(i, false);
+              const v = e.currentTarget;
+              setTimeout(() => recargar(v), 2000);
+            }}
+            disablePictureInPicture
             className="absolute inset-0 h-full w-full scale-105 object-cover transition-opacity ease-in-out"
             style={{
-              opacity: i === activo ? 0.7 : 0,
+              opacity: i === activo && reproduciendo[i] ? 0.7 : 0,
               transitionDuration: "1800ms",
             }}
           >

@@ -8,6 +8,7 @@ import SignOutButton from "./SignOutButton";
 import NuevaCitaRapida from "./NuevaCitaRapida";
 import WhatsAppFlotante from "./WhatsAppFlotante";
 import InactividadAutoLogout from "./InactividadAutoLogout";
+import { pendientesAbiertos } from "@/lib/pendientes";
 
 // Cuántos días hacia atrás se cuentan los fallos del asistente para el
 // aviso — lo suficiente para no perder de vista uno del fin de semana sin
@@ -27,7 +28,6 @@ export default async function ProtectedAdminLayout({
   children: React.ReactNode;
 }) {
   const { admin } = await requireAdmin();
-  const encargadoStock = admin.rol !== "admin" && (await esEncargadoDeStock(admin.id));
 
   // Datos para el botón flotante de "nueva cita rápida", disponible en
   // todas las páginas del panel (no solo en la Agenda), y para el aviso de
@@ -42,6 +42,8 @@ export default async function ProtectedAdminLayout({
     { count: fallosRecientes },
     { count: erroresSinResolver },
     { count: vacacionesPendientes },
+    encargadoStock,
+    pendientes,
   ] = await Promise.all([
     supabase.from("sedes").select("id, nombre").order("nombre"),
     supabase
@@ -67,19 +69,22 @@ export default async function ProtectedAdminLayout({
       .from("solicitudes_vacaciones")
       .select("id", { count: "exact", head: true })
       .eq("estado", "pendiente"),
+    // Antes iban uno detrás de otro; en paralelo el panel abre antes.
+    admin.rol !== "admin" ? esEncargadoDeStock(admin.id) : Promise.resolve(false),
+    admin.rol === "admin" ? pendientesAbiertos().catch(() => []) : Promise.resolve([]),
   ]);
 
   return (
-    <div className="min-h-screen bg-stone-50">
+    <div className="min-h-screen bg-stone-50 md:pl-20 print:pl-0">
       <InactividadAutoLogout />
       <header className="border-b border-black/10 bg-brand-black print:hidden">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-2">
+          <Link href="/admin/dashboard" className="flex min-h-11 items-center gap-2" aria-label="Ir a la agenda">
             <GrassoMark className="h-6 w-6 text-brand-yellow" />
             <span className="font-heading text-lg italic text-brand-white">
               Barbería Grasso
             </span>
-          </div>
+          </Link>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-body text-sm text-brand-white-dim">
             <span>{admin.nombre || "Administrador"}</span>
             <Link
@@ -92,11 +97,21 @@ export default async function ProtectedAdminLayout({
           </div>
         </div>
         <div className="border-t border-white/[0.06] bg-brand-black-soft">
-          <div className="mx-auto max-w-6xl px-4">
+          <div className="mx-auto max-w-6xl px-4 py-1 md:py-0">
             <AdminNav rol={admin.rol} encargadoStock={encargadoStock} />
           </div>
         </div>
       </header>
+      {pendientes.length > 0 && (
+        <div className="border-b border-red-300 bg-red-50 px-4 py-2 print:hidden">
+          <div className="mx-auto max-w-6xl text-sm font-medium text-red-800">
+            <Link href="/admin/pendientes" className="underline decoration-red-400 underline-offset-2">
+              ⚠️ {pendientes.length} tarea{pendientes.length === 1 ? "" : "s"} importante{pendientes.length === 1 ? "" : "s"} por hacer
+              {pendientes.some((p) => p.prioridad === "urgente") ? " (hay urgentes de seguridad)" : ""} — ver lista
+            </Link>
+          </div>
+        </div>
+      )}
       {((escaladasPendientes ?? 0) > 0 ||
         (fallosRecientes ?? 0) > 0 ||
         (admin.rol === "admin" && (erroresSinResolver ?? 0) > 0) ||

@@ -28,7 +28,7 @@ type Paso =
 // directamente en el paso de reserva. El resto vive dentro de un
 // desplegable según su `categoria` — este orden es el que pidió Diego;
 // una categoría que no esté aquí se coloca al final, alfabéticamente.
-// Servicios con David Grasso (los que llevan su nombre): ya no salen los
+// Servicios con David Grasso (los que llevan su nombre): no salen los
 // primeros, sino en su propio desplegable "premium" justo debajo de los
 // normales (pedido de David, 15/11/2026): que se vea que existe y que su
 // precio es mayor, pero que la mayoría reserve con el equipo.
@@ -112,6 +112,23 @@ async function cargarJson<T>(url: string, signal: AbortSignal, intentos = 2): Pr
     }
   }
   throw ultimoError;
+}
+
+// Número de WhatsApp de la barbería (el de la IA), solo dígitos con prefijo.
+const WHATSAPP_ATENCION = (process.env.NEXT_PUBLIC_WHATSAPP_ATENCION ?? "").replace(/\D/g, "");
+
+function solapaIntervalo(aIni: number, aFin: number, bIni: number, bFin: number) {
+  return aIni < bFin && bIni < aFin;
+}
+
+function horaMadrid(iso: string | number) {
+  return new Date(iso).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" });
+}
+
+function duracionTextoMin(min: number) {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return h > 0 ? `${h} h${m ? ` ${m} min` : ""}` : `${m} min`;
 }
 
 function esCancelacion(err: unknown) {
@@ -228,8 +245,16 @@ function colorBarraNivel(
 // ---------------------------------------------------------------------
 
 function PasoTitulo({ children }: { children: React.ReactNode }) {
+  // Mismo titular grande en mayúsculas (Anton) que el resto del rediseño de
+  // Diego, 08/11/2026 ("mantén el estilo de la home consistente en el
+  // resto de pasos del user journey") — antes era font-heading italic,
+  // distinto de /nueva-home. Solo cambia la tipografía/tamaño del título
+  // de cada paso; el resto del paso (lógica, estado) no se toca.
   return (
-    <h2 className="font-heading text-2xl italic text-brand-white">
+    <h2
+      className="text-3xl uppercase leading-none tracking-tight text-brand-white sm:text-4xl"
+      style={{ fontFamily: "var(--font-anton), Impact, 'Arial Narrow', sans-serif" }}
+    >
       {children}
     </h2>
   );
@@ -388,11 +413,14 @@ function BotonPrimario({
   onClick: () => void;
   disabled?: boolean;
 }) {
+  // Píldora redondeada igual que los botones de /nueva-home (antes era un
+  // rectángulo recto, rounded-none) — mismo cambio de piel que PasoTitulo,
+  // sin tocar qué hace el botón ni cuándo está disabled.
   return (
     <button
       onClick={onClick}
       disabled={disabled}
-      className="rounded-none bg-brand-white px-6 py-2.5 text-sm font-semibold uppercase tracking-wide text-brand-black transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40"
+      className="rounded-full bg-brand-white px-6 py-2.5 text-sm font-semibold uppercase tracking-wide text-brand-black transition-all hover:-translate-y-0.5 hover:bg-brand-yellow disabled:cursor-not-allowed disabled:translate-y-0 disabled:opacity-40 disabled:hover:bg-brand-white"
     >
       {children}
     </button>
@@ -485,7 +513,19 @@ export default function BookingFlow({
 }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [paso, setPaso] = useState<Paso>("sede");
+  // "Reservar de nuevo": el estado ya arranca con sede, servicio y barbero puestos y en el paso de
+  // destino, para que no se vea ni un instante la pantalla de la sede (22/11/2026).
+  const [prefillRepetir] = useState(() => {
+    const sede = searchParams.get("sede");
+    const servicio = searchParams.get("servicio");
+    const barbero = searchParams.get("barbero");
+    if (!sede || !servicio || !barbero) return null;
+    const elegido = servicios.find((x) => x.id === servicio && x.activo);
+    if (!sedes.some((x) => x.id === sede) || !elegido) return null;
+    return { sede, servicio, barbero, paso: (esComplemento(elegido) ? "fecha" : "complementos") as Paso };
+  });
+  const prefillPendiente = useRef(prefillRepetir !== null);
+  const [paso, setPaso] = useState<Paso>(prefillRepetir?.paso ?? "sede");
   // Servicio cuyas fotos de trabajos se están viendo (hoja "Ver trabajos").
   const [trabajosDe, setTrabajosDe] = useState<{ id: string; nombre: string } | null>(null);
   // true cuando la cita en curso viene de aceptar una propuesta del
@@ -493,11 +533,11 @@ export default function BookingFlow({
   // elegirse a mano paso a paso — solo afecta a qué "origen" se manda a
   // /api/citas (para el desglose por canal de los informes), nada más.
   const [viaAsistente, setViaAsistente] = useState(false);
-  const [sedeId, setSedeId] = useState<string | null>(null);
-  const [servicioId, setServicioId] = useState<string | null>(null);
+  const [sedeId, setSedeId] = useState<string | null>(prefillRepetir?.sede ?? null);
+  const [servicioId, setServicioId] = useState<string | null>(prefillRepetir?.servicio ?? null);
   const [grupoAbierto, setGrupoAbierto] = useState<string | null>(null);
   const [complementoIds, setComplementoIds] = useState<string[]>([]);
-  const [profesionalId, setProfesionalId] = useState<string | null>(null); // null = cualquiera
+  const [profesionalId, setProfesionalId] = useState<string | null>(prefillRepetir?.barbero ?? null); // null = cualquiera
   const [profesionales, setProfesionales] = useState<ProfesionalOpcion[]>([]);
   const [cargandoProfesionales, setCargandoProfesionales] = useState(false);
   const [errorProfesionales, setErrorProfesionales] = useState(false);
@@ -531,6 +571,9 @@ export default function BookingFlow({
   const [telefono, setTelefono] = useState((clienteInicial?.telefono ?? "").replace(/^\+34/, ""));
   const telefonoCompleto = /^\s*(\+|00)/.test(telefono) ? telefono : `+34${telefono}`;
   const [email, setEmail] = useState(clienteInicial?.email ?? "");
+  // Email obligatorio (pedido de David, 22/11/2026): para avisos importantes
+  // y, si el cliente marca la casilla, para promociones.
+  const emailValido = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
   // Comentario libre del cliente para el último paso ("¿algún
   // comentario o petición para tu visita?"), inspirado en Booksy —
   // pedido de Diego 19/10/2026. Opcional, se guarda junto a la cita.
@@ -542,6 +585,31 @@ export default function BookingFlow({
   // del usuario, no una casilla ya marcada de fábrica (pedido de Diego,
   // 19/09/2026, tras la revisión de UX).
   const [aceptaComercial, setAceptaComercial] = useState(false);
+  // Cliente con el perfil bien hecho (nombre, móvil y email válidos): no se le vuelven a pedir los
+  // datos ni el permiso de ofertas — solo ve el resumen y confirma (pedido de David, 22/11/2026).
+  // "Reservar a nombre de otra persona" abre el formulario de siempre.
+  const [editarDatos, setEditarDatos] = useState(false);
+  // Reservar para varias personas a la vez (padre + hijos…): cada una con su nombre y servicio. Se
+  // reservan justo después de la cita principal, en /api/citas/extras (pedido de David, 22/11/2026).
+  const [personasExtra, setPersonasExtra] = useState<{ id: string; nombre: string; servicioId: string }[]>([]);
+  const [anadiendoPersona, setAnadiendoPersona] = useState(false);
+  // Hueco que se le va a dar a cada persona extra (hora + barbero), calculado ANTES de confirmar para
+  // que el cliente vea a qué hora va cada uno, como en Booksy. "fijadas" = lo que ha cambiado a mano.
+  const [asignaciones, setAsignaciones] = useState<Record<string, FranjaDisponible | null>>({});
+  const [candidatosExtra, setCandidatosExtra] = useState<Record<string, FranjaDisponible[]>>({});
+  const [fijadas, setFijadas] = useState<Record<string, FranjaDisponible>>({});
+  const [cargandoExtra, setCargandoExtra] = useState(false);
+  const [cambiandoId, setCambiandoId] = useState<string | null>(null);
+  const [nuevaPersonaNombre, setNuevaPersonaNombre] = useState("");
+  const [nuevaPersonaServicio, setNuevaPersonaServicio] = useState("");
+  const [resultadosExtra, setResultadosExtra] = useState<
+    { nombre: string; ok: boolean; inicio?: string; profesionalNombre?: string; servicioNombre?: string; error?: string }[]
+  >([]);
+  const perfilCompleto =
+    !!clienteInicial &&
+    clienteInicial.nombre.trim().length > 1 &&
+    clienteInicial.telefono.replace(/\D/g, "").length >= 9 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((clienteInicial.email ?? "").trim());
   const [canjearCoins, setCanjearCoins] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -730,7 +798,7 @@ export default function BookingFlow({
           profesionalId,
           fecha,
           flexibilidadDias: flexibilidadListaEspera,
-          cliente: { nombre, telefono: telefonoCompleto, email: email || null },
+          cliente: { nombre, telefono: telefonoCompleto, email: email.trim() },
           aceptaComercial,
         }),
       });
@@ -949,21 +1017,28 @@ export default function BookingFlow({
     const servicio = searchParams.get("servicio");
     const barbero = searchParams.get("barbero");
     if (!sede || !servicio || !barbero) return;
-    router.replace("/reservar");
-    if (!sedes.some((s) => s.id === sede) || !servicios.some((s) => s.id === servicio && s.activo)) return;
+    if (!sedes.some((s) => s.id === sede) || !servicios.some((s) => s.id === servicio && s.activo)) {
+      window.history.replaceState(null, "", "/reservar");
+      return;
+    }
     setSedeId(sede);
     setServicioId(servicio);
     setComplementoIds([]);
     setProfesionalId(barbero);
     const elegido = servicios.find((s) => s.id === servicio);
-    setPaso(elegido && esComplemento(elegido) ? "fecha" : "complementos");
+    const destino: Paso = elegido && esComplemento(elegido) ? "fecha" : "complementos";
+    setPaso(destino);
+    // La URL se limpia dejando YA el paso de destino: si se dejaba "/reservar" a secas, el efecto
+    // que sigue a la URL veía "sin paso" y devolvía al cliente al paso 1 (sede) — "Reservar de
+    // nuevo" no funcionaba (22/11/2026).
+    window.history.replaceState(null, "", `/reservar?paso=${destino}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     const crudo = searchParams.get("propuesta");
     if (!crudo) return;
-    router.replace("/reservar");
+    window.history.replaceState(null, "", "/reservar?paso=datos"); // mismo motivo que arriba: elegirPropuestaAsistente deja el paso "datos"
     try {
       const opcion = JSON.parse(crudo) as Partial<OpcionPropuestaCita>;
       if (
@@ -984,6 +1059,57 @@ export default function BookingFlow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Refleja el paso en la URL (?paso=servicio, ?paso=fecha...) para que
+  // "atrás" del navegador retroceda un paso del asistente en vez de
+  // sacar al cliente de /reservar entero. "confirmado" se deja fuera a
+  // propósito: una vez confirmada la cita no tiene sentido poder
+  // "volver atrás" a un formulario que ya se envió.
+  const pasoAlMontar = useRef(true);
+  useEffect(() => {
+    if (pasoAlMontar.current) {
+      pasoAlMontar.current = false;
+      return;
+    }
+    if (paso === "confirmado") return;
+    const actual = searchParams.get("paso");
+    if (actual === paso) return;
+    // Con la API nativa del navegador: Next sigue enterándose (useSearchParams se actualiza) pero ya no
+    // vuelve a pedir al servidor toda la pantalla en cada paso, que era lo que hacía lento "siguiente" y "atrás".
+    if (paso === "sede") {
+      window.history.replaceState(null, "", "/reservar");
+    } else {
+      window.history.pushState(null, "", `/reservar?paso=${paso}`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paso]);
+
+  // Al pulsar atrás/adelante del navegador, Next.js actualiza
+  // searchParams sin remontar el componente: aquí se relee y se vuelve
+  // al paso que diga la URL (el resto del estado — sede, servicio,
+  // horario ya elegidos — se queda como estaba, igual que en cualquier
+  // asistente de varios pasos).
+  useEffect(() => {
+    const deURL = searchParams.get("paso");
+    if (deURL === paso) {
+      prefillPendiente.current = false;
+      return;
+    }
+    if (!deURL && prefillPendiente.current) return; // "Reservar de nuevo": la URL aún se está limpiando
+    if (!deURL) {
+      // Sin ?paso en la URL: es el primer paso ("sede"). Antes esto se
+      // ignoraba, así que volver aquí sin remontar el componente (p.ej.
+      // el logo dentro del propio paso a paso, pedido de Diego,
+      // 20/11/2026) no movía el asistente. "confirmado" se deja tal cual
+      // sigue, como el resto de este efecto.
+      if (paso !== "confirmado") setPaso("sede");
+      return;
+    }
+    if (PASOS.some((p) => p.clave === deURL && p.clave !== "confirmado")) {
+      setPaso(deURL as Paso);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
   // Solo una franja horaria por hora visible (si "cualquiera" hay varios
   // profesionales libres a la misma hora, se muestra una sola opción).
   const horasUnicas = useMemo(() => {
@@ -996,6 +1122,63 @@ export default function BookingFlow({
 
   // Bloquea el doble toque en "Confirmar cita": sin esto, dos toques muy
   // seguidos podían lanzar dos reservas antes de que el botón se desactivara.
+  const claveExtras =
+    personasExtra.map((x) => x.id + x.servicioId).join("|") +
+    "#" + (slotElegido?.hora_inicio ?? "") + (slotElegido?.profesional_id ?? "") + (fecha ?? "") + (sedeId ?? "") +
+    "#" + (Object.entries(fijadas) as [string, FranjaDisponible][]).map(([k, v]) => k + v.hora_inicio + v.profesional_id).join("|");
+  useEffect(() => {
+    if (!perfilCompleto || editarDatos || !slotElegido || !sedeId || !fecha || personasExtra.length === 0) {
+      setAsignaciones({});
+      setCandidatosExtra({});
+      return;
+    }
+    let cancelado = false;
+    setCargandoExtra(true);
+    (async () => {
+      const porServicio: Record<string, FranjaDisponible[]> = {};
+      for (const sid of Array.from(new Set(personasExtra.map((x) => x.servicioId))) as string[]) {
+        try {
+          const r = await fetch(`/api/disponibilidad?${new URLSearchParams({ sedeId, servicioId: sid, fecha }).toString()}`);
+          const j = await r.json();
+          porServicio[sid] = Array.isArray(j.slots) ? j.slots : [];
+        } catch {
+          porServicio[sid] = [];
+        }
+      }
+      if (cancelado) return;
+      const ini0 = Date.parse(slotElegido.hora_inicio);
+      const dur0 = ((servicioSeleccionado?.duracion_minutos ?? 30) + duracionExtraMinutos) * 60000;
+      const ocupados = [{ pro: slotElegido.profesional_id, ini: ini0, fin: ini0 + dur0 }];
+      const nuevas: Record<string, FranjaDisponible | null> = {};
+      const cand: Record<string, FranjaDisponible[]> = {};
+      for (const x of personasExtra) {
+        const dur = (servicios.find((y) => y.id === x.servicioId)?.duracion_minutos ?? 30) * 60000;
+        const libres = (porServicio[x.servicioId] ?? [])
+          .filter((f) => !ocupados.some((o) => o.pro === f.profesional_id && solapaIntervalo(Date.parse(f.hora_inicio), Date.parse(f.hora_inicio) + dur, o.ini, o.fin)))
+          .sort((a, b) => Date.parse(a.hora_inicio) - Date.parse(b.hora_inicio));
+        cand[x.id] = libres;
+        const fija = fijadas[x.id];
+        let elegido: FranjaDisponible | null =
+          fija && libres.some((f) => f.hora_inicio === fija.hora_inicio && f.profesional_id === fija.profesional_id) ? fija : null;
+        if (!elegido) elegido = libres.find((f) => Date.parse(f.hora_inicio) >= ini0) ?? null;
+        nuevas[x.id] = elegido;
+        if (elegido) {
+          const i = Date.parse(elegido.hora_inicio);
+          ocupados.push({ pro: elegido.profesional_id, ini: i, fin: i + dur });
+        }
+      }
+      setAsignaciones(nuevas);
+      setCandidatosExtra(cand);
+      setCargandoExtra(false);
+    })();
+    return () => {
+      cancelado = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claveExtras, perfilCompleto, editarDatos]);
+
+  const extrasSinHueco = personasExtra.some((x) => !asignaciones[x.id]);
+
   const reservandoRef = useRef(false);
   async function confirmarReserva() {
     if (!slotElegido || !sedeId || !servicioId || !fecha) return;
@@ -1013,7 +1196,7 @@ export default function BookingFlow({
           profesionalId: profesionalId || slotElegido.profesional_id,
           fecha,
           horaInicioISO: slotElegido.hora_inicio,
-          cliente: { nombre, telefono: telefonoCompleto, email: email || null },
+          cliente: { nombre, telefono: telefonoCompleto, email: email.trim() },
           aceptaComercial,
           complementoIds,
           notaCliente: notaCliente.trim() || null,
@@ -1029,6 +1212,33 @@ export default function BookingFlow({
       if (!res.ok) {
         setError(json.error || "No se pudo confirmar la reserva.");
         return;
+      }
+      if (perfilCompleto && !editarDatos && personasExtra.length > 0) {
+        try {
+          const resExtra = await fetch("/api/citas/extras", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              sedeId,
+              fecha,
+              horaInicioISO: slotElegido.hora_inicio,
+              personas: personasExtra.map((x) => ({
+                nombre: x.nombre,
+                servicioId: x.servicioId,
+                horaInicioISO: asignaciones[x.id]?.hora_inicio,
+                profesionalId: asignaciones[x.id]?.profesional_id,
+              })),
+            }),
+          });
+          const jsonExtra = await resExtra.json().catch(() => null);
+          setResultadosExtra(
+            Array.isArray(jsonExtra?.resultados)
+              ? jsonExtra.resultados
+              : personasExtra.map((x) => ({ nombre: x.nombre, ok: false, error: jsonExtra?.error ?? "No se pudo reservar." })),
+          );
+        } catch {
+          setResultadosExtra(personasExtra.map((x) => ({ nombre: x.nombre, ok: false, error: "No se pudo conectar con el servidor." })));
+        }
       }
       setCitaConfirmada({
         inicio: json.cita.inicio,
@@ -1053,43 +1263,55 @@ export default function BookingFlow({
         <Stepper paso={paso} />
 
         {paso === "sede" && (
-          <div className="space-y-3">
+          <div>
             <PasoTitulo>Elige tu sede</PasoTitulo>
-            {sedes.map((sede) => (
-              <TarjetaOpcion
-                key={sede.id}
-                onClick={() => {
-                  if (sede.id !== sedeId) {
-                    // El barbero y el día elegidos eran de la otra sede.
-                    setProfesionalId(null);
-                    setFecha(null);
-                    setSlots([]);
-                    setSlotElegido(null);
-                  }
-                  setSedeId(sede.id);
-                  setPaso("servicio");
-                }}
-              >
-                <div className="font-heading text-lg">{sede.nombre}</div>
-                {sede.direccion && (
-                  <div className="mt-0.5 font-body text-sm opacity-70">
-                    {sede.direccion}
-                  </div>
-                )}
-                <EtiquetasSede sede={sede} />
-              </TarjetaOpcion>
-            ))}
 
-            <EnlaceVolver onClick={() => router.push("/")}>
-              ← Volver al menú
-            </EnlaceVolver>
+            {/* mt-6 en vez de dejar que "space-y-3" (como el resto de tarjetas de
+                debajo) marque también la distancia con el título: quedaba muy
+                pegado al texto (pedido de Diego, 09/11/2026 — más aire entre el
+                título de cada paso y los botones de debajo). */}
+            <div className="mt-6 space-y-3">
+              {sedes.map((sede) => (
+                <TarjetaOpcion
+                  key={sede.id}
+                  onClick={() => {
+                    if (sede.id !== sedeId) {
+                      // El barbero y el día elegidos eran de la otra sede.
+                      setProfesionalId(null);
+                      setFecha(null);
+                      setSlots([]);
+                      setSlotElegido(null);
+                    }
+                    setSedeId(sede.id);
+                    setPaso("servicio");
+                  }}
+                >
+                  <div className="font-heading text-lg">{sede.nombre}</div>
+                  {sede.direccion && (
+                    <div className="mt-0.5 font-body text-sm opacity-70">
+                      {sede.direccion}
+                    </div>
+                  )}
+                  <EtiquetasSede sede={sede} />
+                </TarjetaOpcion>
+              ))}
+
+              {/* Desde el cutover a producción (20/11/2026) la home nueva ES "/",
+                  igual que el logo de la cabecera compartida. */}
+              <EnlaceVolver onClick={() => router.push("/")}>
+                ← Volver al menú
+              </EnlaceVolver>
+            </div>
           </div>
         )}
 
         {paso === "servicio" && (
-          <div className="space-y-3">
+          <div>
             <PasoTitulo>Servicios en {sedeSeleccionada?.nombre}</PasoTitulo>
 
+            {/* mt-6: mismo motivo que en el paso "sede" — más aire entre el
+                título y las tarjetas de debajo (pedido de Diego, 09/11/2026). */}
+            <div className="mt-6 space-y-3">
             <div className="space-y-3">
               {principales.map((servicio) => (
                 <TarjetaServicio
@@ -1163,6 +1385,7 @@ export default function BookingFlow({
             <EnlaceVolver onClick={() => setPaso("sede")}>
               ← Cambiar de sede
             </EnlaceVolver>
+            </div>
           </div>
         )}
 
@@ -1263,6 +1486,7 @@ export default function BookingFlow({
                   ))}
                 {errorProfesionales && (
                   <button
+                    role="alert"
                     onClick={() => setReintentoProfesionales((n) => n + 1)}
                     className="rounded-full border border-brand-line px-3 py-2 font-mono text-xs text-brand-white-dim transition-colors hover:border-brand-yellow/60"
                   >
@@ -1367,7 +1591,7 @@ export default function BookingFlow({
                 </p>
               )}
               {errorMes && (
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-line bg-black/20 p-3">
+                <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-line bg-black/20 p-3">
                   <p className="font-body text-sm text-brand-white-dim">
                     No se pudo cargar la disponibilidad.
                   </p>
@@ -1387,7 +1611,7 @@ export default function BookingFlow({
               </p>
             )}
             {fecha && !cargandoSlots && errorSlots && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-line bg-black/20 p-3">
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-line bg-black/20 p-3">
                 <p className="font-body text-sm text-brand-white-dim">
                   No se pudieron cargar las horas de ese día.
                 </p>
@@ -1442,7 +1666,7 @@ export default function BookingFlow({
                       </div>
                     </div>
                     <input
-                      className="w-full rounded-lg border border-brand-line bg-transparent p-2.5 font-body text-sm text-brand-white placeholder:text-brand-white-dim focus:border-brand-yellow focus:outline-none"
+                      className="w-full rounded-lg border border-brand-line bg-transparent p-2.5 font-body text-base text-brand-white placeholder:text-brand-white-dim focus:border-brand-yellow focus:outline-none"
                       placeholder="Nombre y apellidos"
                       autoComplete="name"
                       autoCapitalize="words"
@@ -1450,7 +1674,7 @@ export default function BookingFlow({
                       onChange={(e) => setNombre(e.target.value)}
                     />
                     <input
-                      className="w-full rounded-lg border border-brand-line bg-transparent p-2.5 font-body text-sm text-brand-white placeholder:text-brand-white-dim focus:border-brand-yellow focus:outline-none"
+                      className="w-full rounded-lg border border-brand-line bg-transparent p-2.5 font-body text-base text-brand-white placeholder:text-brand-white-dim focus:border-brand-yellow focus:outline-none"
                       placeholder="Teléfono móvil (WhatsApp)"
                       type="tel"
                       inputMode="tel"
@@ -1459,12 +1683,12 @@ export default function BookingFlow({
                       onChange={(e) => setTelefono(e.target.value.replace(/^\s*\+34\s*/, ""))}
                     />
                     {errorListaEspera && (
-                      <p className="font-body text-xs text-red-400">
+                      <p role="alert" className="font-body text-xs text-red-400">
                         {errorListaEspera}
                       </p>
                     )}
                     <BotonPrimario
-                      disabled={!nombre || !telefono || enviandoListaEspera}
+                      disabled={!nombre || !telefono || !emailValido || enviandoListaEspera}
                       onClick={apuntarseAListaEspera}
                     >
                       {enviandoListaEspera
@@ -1481,7 +1705,7 @@ export default function BookingFlow({
                       {buscandoProximo ? "Buscando…" : "Próximos espacios"}
                     </BotonPrimario>
                     {errorProximo && (
-                      <p className="font-body text-xs text-red-400">
+                      <p role="alert" className="font-body text-xs text-red-400">
                         {errorProximo}
                       </p>
                     )}
@@ -1546,7 +1770,317 @@ export default function BookingFlow({
           </div>
         )}
 
-        {paso === "datos" && (
+        {paso === "datos" && perfilCompleto && !editarDatos && slotElegido && (() => {
+          const inicio = new Date(slotElegido.hora_inicio);
+          const fmt = (o: Intl.DateTimeFormatOptions) => inicio.toLocaleString("es-ES", { timeZone: "Europe/Madrid", ...o });
+          const diaNum = fmt({ day: "numeric" });
+          const mes = fmt({ month: "long" });
+          const diaSemana = fmt({ weekday: "long" });
+          const hora = fmt({ hour: "2-digit", minute: "2-digit" });
+          const pro = profesionales.find((x) => x.id === slotElegido.profesional_id);
+          const nombrePro = slotElegido.profesional_nombre || pro?.nombre || "Tu barbero";
+          const nombreCliente = clienteInicial?.nombre.trim().split(/\s+/)[0] ?? "";
+          const lineas = [servicioSeleccionado, ...complementosElegidos].filter(Boolean) as Servicio[];
+          const conCoins = canjearCoins && coinsCubrenCita;
+          return (
+            <div className="space-y-5">
+              <div className="text-center">
+                <p className="font-mono text-xs uppercase tracking-[0.25em] text-brand-yellow">Todo listo, {nombreCliente}</p>
+                <PasoTitulo>Revisa y confirma</PasoTitulo>
+              </div>
+
+              {/* Entrada tipo ticket: fecha grande arriba, detalles debajo, muescas a los lados. */}
+              <div className="relative overflow-hidden rounded-2xl border border-brand-yellow/40 bg-gradient-to-b from-[#1b1a14] to-[#121210] shadow-xl shadow-black/40">
+                <div className="flex items-center gap-5 px-6 pb-5 pt-6">
+                  <div className="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-2xl bg-brand-yellow text-brand-yellow-ink">
+                    <span className="font-display text-4xl leading-none">{diaNum}</span>
+                    <span className="mt-1 text-[11px] font-bold uppercase tracking-widest">{mes.slice(0, 3)}</span>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-body text-sm capitalize text-brand-white-dim">{diaSemana}</p>
+                    <p className="font-display text-5xl leading-none text-brand-white">{hora}</p>
+                  </div>
+                </div>
+
+                <div className="relative my-1">
+                  <div className="border-t border-dashed border-brand-white/20" />
+                  <span aria-hidden className="absolute -left-3 -top-3 h-6 w-6 rounded-full bg-brand-black" />
+                  <span aria-hidden className="absolute -right-3 -top-3 h-6 w-6 rounded-full bg-brand-black" />
+                </div>
+
+                <div className="space-y-4 px-6 pb-6 pt-4 font-body">
+                  <div className="flex items-center gap-3">
+                    {pro?.foto_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={pro.foto_url} alt="" className="h-11 w-11 rounded-full object-cover" />
+                    ) : (
+                      <span className="flex h-11 w-11 items-center justify-center rounded-full border border-brand-yellow/50 font-heading text-lg text-brand-yellow">
+                        {nombrePro.charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                    <div>
+                      <p className="text-xs uppercase tracking-widest text-brand-white-dim">Tu barbero</p>
+                      <p className="text-base font-semibold text-brand-white">{nombrePro}</p>
+                    </div>
+                  </div>
+
+                  <ul className="space-y-1.5 border-t border-brand-white/10 pt-4">
+                    {lineas.map((l) => (
+                      <li key={l.id} className="flex items-baseline justify-between gap-3 text-sm text-brand-white">
+                        <span>{l.nombre}</span>
+                        <span className="font-mono text-brand-white-dim">
+                          {formatearPrecioServicio(l.precio_centimos, Boolean(l.precio_variable))}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {personasExtra.length > 0 && (
+                    <ul className="space-y-3 border-t border-brand-white/10 pt-4">
+                      {personasExtra.map((x) => {
+                        const sv = servicios.find((y) => y.id === x.servicioId);
+                        const a = asignaciones[x.id];
+                        const fin = a && sv ? Date.parse(a.hora_inicio) + sv.duracion_minutos * 60000 : null;
+                        return (
+                          <li key={x.id} className="rounded-xl border border-brand-white/10 bg-black/20 p-3 text-sm text-brand-white">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="font-semibold">{x.nombre}</p>
+                                <p className="text-brand-white-dim">{sv?.nombre}</p>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2">
+                                <span className="font-mono text-brand-white-dim">
+                                  {sv ? formatearPrecioServicio(sv.precio_centimos, Boolean(sv.precio_variable)) : ""}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label={`Quitar a ${x.nombre}`}
+                                  onClick={() => {
+                                    setPersonasExtra((l) => l.filter((y) => y.id !== x.id));
+                                    setFijadas((f) => {
+                                      const c = { ...f };
+                                      delete c[x.id];
+                                      return c;
+                                    });
+                                  }}
+                                  className="flex h-8 w-8 items-center justify-center rounded-full border border-brand-line hover:border-brand-yellow"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            </div>
+                            <div className="mt-2 flex items-center justify-between gap-3 border-t border-brand-white/10 pt-2">
+                              {cargandoExtra && !a ? (
+                                <span className="text-brand-white-dim">Buscando hueco…</span>
+                              ) : a && fin ? (
+                                <span>
+                                  <span className="font-display text-xl text-brand-yellow">{horaMadrid(a.hora_inicio)}</span>
+                                  <span className="text-brand-white-dim"> – {horaMadrid(fin)} · con </span>
+                                  <span className="font-semibold">{a.profesional_nombre}</span>
+                                </span>
+                              ) : (
+                                <span className="text-red-300">Sin hueco este día a esa hora. Quítalo o cambia el día.</span>
+                              )}
+                              {(candidatosExtra[x.id]?.length ?? 0) > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setCambiandoId(cambiandoId === x.id ? null : x.id)}
+                                  className="shrink-0 rounded-full border border-brand-line px-3 py-1.5 text-xs font-semibold hover:border-brand-yellow"
+                                >
+                                  Cambiar
+                                </button>
+                              )}
+                            </div>
+                            {cambiandoId === x.id && (
+                              <div className="mt-3 flex max-h-44 flex-wrap gap-2 overflow-y-auto">
+                                {(candidatosExtra[x.id] ?? []).map((f) => {
+                                  const activa = a?.hora_inicio === f.hora_inicio && a?.profesional_id === f.profesional_id;
+                                  return (
+                                    <button
+                                      key={f.hora_inicio + f.profesional_id}
+                                      type="button"
+                                      onClick={() => {
+                                        setFijadas((m) => ({ ...m, [x.id]: f }));
+                                        setCambiandoId(null);
+                                      }}
+                                      className={
+                                        "rounded-lg border px-3 py-2 text-xs font-semibold " +
+                                        (activa
+                                          ? "border-brand-yellow bg-brand-yellow text-brand-yellow-ink"
+                                          : "border-brand-line text-brand-white hover:border-brand-yellow")
+                                      }
+                                    >
+                                      {horaMadrid(f.hora_inicio)} · {f.profesional_nombre.split(" ")[0]}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+
+                  <div className="flex items-baseline justify-between border-t border-brand-white/10 pt-4">
+                    <span className="text-sm uppercase tracking-widest text-brand-white-dim">Total</span>
+                    {conCoins ? (
+                      <span className="font-mono text-lg font-semibold text-brand-yellow">0,00 € · {formatearGrassoCoins(costeCoinsCita ?? 0)}</span>
+                    ) : (
+                      <span className="font-display text-3xl text-brand-yellow">
+                        {formatearPrecioServicio(
+                          precioTotalCentimos + personasExtra.reduce((t, x) => t + (servicios.find((y) => y.id === x.servicioId)?.precio_centimos ?? 0), 0),
+                          totalEsVariable || personasExtra.some((x) => servicios.find((y) => y.id === x.servicioId)?.precio_variable),
+                        )}
+                      </span>
+                    )}
+                  </div>
+
+                  {personasExtra.length > 0 && (
+                    <p className="-mt-2 text-right text-xs text-brand-white-dim">
+                      {personasExtra.length + 1} servicios ·{" "}
+                      {duracionTextoMin(
+                        (servicioSeleccionado?.duracion_minutos ?? 0) +
+                          duracionExtraMinutos +
+                          personasExtra.reduce((t, x) => t + (servicios.find((y) => y.id === x.servicioId)?.duracion_minutos ?? 0), 0),
+                      )}{" "}
+                      en total
+                    </p>
+                  )}
+
+                  {costeCoinsCita !== null && coinsCubrenCita && (
+                    <label className="flex items-start gap-2 rounded-xl border border-brand-yellow/30 bg-brand-yellow/5 p-3 text-sm text-brand-white">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 accent-brand-yellow"
+                        checked={canjearCoins}
+                        onChange={(e) => setCanjearCoins(e.target.checked)}
+                      />
+                      <span>Pagar con {formatearGrassoCoins(costeCoinsCita)} (tienes {coinsDisponibles})</span>
+                    </label>
+                  )}
+
+                  <p className="flex items-start gap-2 border-t border-brand-white/10 pt-4 text-sm text-brand-white-dim">
+                    <span aria-hidden>📍</span>
+                    <span>
+                      {sedeSeleccionada?.nombre}
+                      {sedeSeleccionada?.direccion ? ` · ${sedeSeleccionada.direccion}` : ""}
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              {anadiendoPersona ? (
+                <div className="space-y-3 rounded-xl border border-brand-yellow/40 bg-brand-yellow/5 p-4 font-body">
+                  <p className="text-sm font-semibold text-brand-white">¿Quién más viene?</p>
+                  <input
+                    className="w-full rounded-lg border border-brand-line bg-transparent p-3 text-brand-white placeholder:text-brand-white-dim focus:border-brand-yellow focus:outline-none"
+                    placeholder="Nombre (ej.: Lucas, mi hijo)"
+                    maxLength={40}
+                    value={nuevaPersonaNombre}
+                    onChange={(e) => setNuevaPersonaNombre(e.target.value)}
+                  />
+                  <select
+                    className="w-full rounded-lg border border-brand-line bg-brand-black p-3 text-brand-white focus:border-brand-yellow focus:outline-none"
+                    value={nuevaPersonaServicio}
+                    onChange={(e) => setNuevaPersonaServicio(e.target.value)}
+                  >
+                    <option value="">Elige su servicio…</option>
+                    {serviciosDeSede
+                      .filter((x) => x.activo && !esComplemento(x))
+                      .map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.nombre} · {formatearPrecioServicio(x.precio_centimos, Boolean(x.precio_variable))}
+                        </option>
+                      ))}
+                  </select>
+                  <p className="text-xs text-brand-white-dim">
+                    Le buscamos hueco a la misma hora con otro barbero; si no hay, justo después.
+                  </p>
+                  <div className="flex items-center justify-between">
+                    <button type="button" onClick={() => setAnadiendoPersona(false)} className="text-sm text-brand-white-dim underline underline-offset-4">
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={nuevaPersonaNombre.trim().length < 2 || !nuevaPersonaServicio}
+                      onClick={() => {
+                        setPersonasExtra((l) => [
+                          ...l,
+                          { id: String(Date.now()), nombre: nuevaPersonaNombre.trim(), servicioId: nuevaPersonaServicio },
+                        ]);
+                        setNuevaPersonaNombre("");
+                        setNuevaPersonaServicio("");
+                        setAnadiendoPersona(false);
+                      }}
+                      className="rounded-full bg-brand-yellow px-5 py-2.5 text-sm font-bold uppercase tracking-wide text-brand-yellow-ink disabled:opacity-40"
+                    >
+                      Añadir
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                personasExtra.length < 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setAnadiendoPersona(true)}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-brand-yellow/50 px-4 py-3.5 font-body text-sm font-semibold text-brand-yellow transition hover:bg-brand-yellow/10"
+                  >
+                    <span aria-hidden className="text-lg leading-none">+</span> Añadir otra persona o servicio
+                  </button>
+                )
+              )}
+
+              <details className="group rounded-xl border border-brand-line px-4 py-3 font-body text-sm text-brand-white-dim">
+                <summary className="cursor-pointer list-none select-none">
+                  {notaCliente.trim() ? "Tu nota para el barbero" : "+ Añadir una nota para el barbero (opcional)"}
+                </summary>
+                <textarea
+                  className="mt-3 w-full resize-none rounded-lg border border-brand-line bg-transparent p-3 text-sm text-brand-white placeholder:text-brand-white-dim focus:border-brand-yellow focus:outline-none"
+                  placeholder="Ej.: quiero el mismo corte de la última vez"
+                  rows={2}
+                  maxLength={500}
+                  value={notaCliente}
+                  onChange={(e) => setNotaCliente(e.target.value)}
+                />
+              </details>
+
+              {error && <p role="alert" className="text-center font-body text-sm text-red-400">{error}</p>}
+
+              <button
+                type="button"
+                onClick={confirmarReserva}
+                disabled={enviando || cargandoExtra || extrasSinHueco}
+                className="w-full rounded-full bg-brand-white px-6 py-4 font-body text-base font-bold uppercase tracking-wider text-brand-black shadow-lg shadow-black/40 transition active:scale-[0.98] disabled:opacity-50"
+              >
+                {enviando ? "Reservando…" : personasExtra.length > 0 ? `Confirmar ${personasExtra.length + 1} citas` : "Confirmar cita"}
+              </button>
+              <p className="text-center font-body text-xs text-brand-white-dim">
+                Te avisaremos de tu cita por WhatsApp. Pagas en la barbería cuando termines.
+              </p>
+
+              <div className="flex items-center justify-between pt-1">
+                <EnlaceVolver
+                  onClick={() => {
+                    setViaAsistente(false);
+                    setPaso("fecha");
+                  }}
+                >
+                  ← Cambiar hora
+                </EnlaceVolver>
+                <button
+                  type="button"
+                  onClick={() => setEditarDatos(true)}
+                  className="font-body text-xs text-brand-white-dim underline underline-offset-4 hover:text-brand-yellow"
+                >
+                  Reservar a nombre de otra persona
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
+        {paso === "datos" && !(perfilCompleto && !editarDatos && slotElegido) && (
           <div className="space-y-4">
             <PasoTitulo>Tus datos</PasoTitulo>
             {/* Antes esta tarjeta era oscura, distinta de las fichas
@@ -1642,7 +2176,8 @@ export default function BookingFlow({
               </div>
               <input
                 className="w-full rounded-lg border border-brand-line bg-transparent p-3 font-body text-brand-white placeholder:text-brand-white-dim focus:border-brand-yellow focus:outline-none"
-                placeholder="Email (opcional)"
+                placeholder="Email"
+                required
                 type="email"
                 inputMode="email"
                 autoComplete="email"
@@ -1650,6 +2185,9 @@ export default function BookingFlow({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
+              {email.trim() !== "" && !emailValido && (
+                <p className="-mt-1 font-body text-xs text-red-400">Revisa el email: parece que le falta algo.</p>
+              )}
               <textarea
                 className="w-full resize-none rounded-lg border border-brand-line bg-transparent p-3 font-body text-sm text-brand-white placeholder:text-brand-white-dim focus:border-brand-yellow focus:outline-none"
                 placeholder="¿Algún comentario o petición para tu visita? (opcional)"
@@ -1683,7 +2221,7 @@ export default function BookingFlow({
               </span>
             </label>
 
-            {error && <p className="font-body text-sm text-red-400">{error}</p>}
+            {error && <p role="alert" className="font-body text-sm text-red-400">{error}</p>}
 
             <div className="flex items-center justify-between pt-1">
               <EnlaceVolver
@@ -1698,7 +2236,7 @@ export default function BookingFlow({
                 ← Cambiar hora
               </EnlaceVolver>
               <BotonPrimario
-                disabled={!nombre || !telefono || enviando}
+                disabled={!nombre || !telefono || !emailValido || enviando}
                 onClick={confirmarReserva}
               >
                 {enviando ? "Reservando…" : "Confirmar cita"}
@@ -1730,12 +2268,50 @@ export default function BookingFlow({
               Total:{" "}
               {formatearPrecioServicio(precioTotalCentimos, totalEsVariable)}
             </p>
+            {resultadosExtra.length > 0 && (
+              <ul className="space-y-2 border-t border-brand-yellow/30 pt-3 text-left font-body text-sm">
+                {resultadosExtra.map((r, i) => (
+                  <li key={i} className={r.ok ? "text-brand-white" : "text-red-300"}>
+                    <span className="font-semibold">{r.nombre}</span>
+                    {r.ok && r.inicio ? (
+                      <>
+                        {" · "}
+                        {new Date(r.inicio).toLocaleString("es-ES", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" })}
+                        {r.servicioNombre ? ` · ${r.servicioNombre}` : ""}
+                        {r.profesionalNombre ? ` · ${r.profesionalNombre}` : ""}
+                      </>
+                    ) : (
+                      <> · No se pudo reservar: {r.error} Llámanos o escríbenos y lo arreglamos.</>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
             <p className="font-body text-xs text-brand-white-dim">
               Te avisaremos por WhatsApp antes de tu cita.
             </p>
             {citaConfirmada.guardadoEnMovil && (
               <p className="font-body text-sm text-brand-yellow">
-                Te hemos guardado en este móvil: la próxima vez reservas en dos toques.
+                Te hemos creado tu perfil y te hemos guardado en este móvil: la próxima vez reservas en dos toques.
+              </p>
+            )}
+            {!clienteInicial && !citaConfirmada.guardadoEnMovil && (
+              <p className="font-body text-xs text-brand-white-dim">
+                Para ver tu perfil e historial, entra con un código que te mandamos por WhatsApp.
+                {WHATSAPP_ATENCION && (
+                  <>
+                    {" "}¿Algún problema?{" "}
+                    <a
+                      href={`https://wa.me/${WHATSAPP_ATENCION}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline"
+                    >
+                      Escríbenos por WhatsApp
+                    </a>
+                    .
+                  </>
+                )}
               </p>
             )}
             <div className="flex flex-col items-center gap-2 pt-2 sm:flex-row sm:justify-center">
@@ -1745,16 +2321,19 @@ export default function BookingFlow({
               >
                 Ir a inicio
               </Link>
-              {/* Solo si este móvil le reconoce: con un teléfono que ya
-                  existía y sin sesión, para ver su perfil hay que verificarlo. */}
-              {(clienteInicial || citaConfirmada.guardadoEnMovil) && (
+              {/* Si este móvil le reconoce, directo a su perfil. Si no (teléfono
+                  que ya existía, otro móvil o sesión cerrada), tiene que
+                  verificarse con un código por WhatsApp: así nadie puede
+                  entrar al perfil de otro solo sabiendo su teléfono. */}
               <Link
-                href="/perfil"
-                className="rounded-none bg-brand-white px-6 py-2.5 text-center text-sm font-semibold uppercase tracking-wide text-brand-black transition-opacity hover:opacity-85"
+                href={clienteInicial || citaConfirmada.guardadoEnMovil ? "/perfil" : "/acceso"}
+                // El estilo de la página pone a los enlaces el color del texto
+                // (crema): sin forzar el color aquí, el botón salía en blanco.
+                style={{ color: "var(--brand-black)" }}
+                className="rounded-full bg-brand-white px-6 py-2.5 text-center text-sm font-semibold uppercase tracking-wide text-brand-black transition-opacity hover:opacity-85"
               >
-                Ir a mi perfil
+                {clienteInicial || citaConfirmada.guardadoEnMovil ? "Ir a mi perfil" : "Entrar a mi perfil"}
               </Link>
-              )}
             </div>
           </div>
         )}

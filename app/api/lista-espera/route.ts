@@ -16,6 +16,10 @@ export async function POST(request: NextRequest) {
   if (!body?.sedeId || !body?.servicioId || !body?.fecha || !body?.cliente?.nombre || !body?.cliente?.telefono) {
     return NextResponse.json({ error: "Faltan datos obligatorios." }, { status: 400 });
   }
+  const email = typeof body.cliente.email === "string" ? body.cliente.email.trim() : "";
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+    return NextResponse.json({ error: "Revisa el email." }, { status: 400 });
+  }
   // 0 si no se manda (compatibilidad hacia atrás: "solo ese día exacto").
   const flexibilidadDias = body.flexibilidadDias ?? 0;
   if (!esFlexibilidadValida(flexibilidadDias)) {

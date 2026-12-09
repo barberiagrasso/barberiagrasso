@@ -318,7 +318,7 @@ export default function AgendaClient({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2 sm:space-y-4">
       <div className="flex gap-1 rounded-lg border border-stone-300 p-1 w-fit">
         <button
           onClick={() => setPestana("citas")}
@@ -348,7 +348,7 @@ export default function AgendaClient({
 
       {pestana === "citas" && (
         <>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <div className="flex flex-wrap gap-2">
               {sedes.map((s) => (
                 <button
@@ -416,7 +416,7 @@ export default function AgendaClient({
                   href={`/admin/dashboard/imprimir?sede=${sedeId}&fecha=${fecha}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-1.5 rounded-lg border border-stone-300 px-2 py-2 text-sm text-stone-600 hover:border-stone-400"
+                  className="hidden items-center gap-1.5 rounded-lg border border-stone-300 px-2 py-2 text-sm text-stone-600 hover:border-stone-400 sm:flex"
                   title="Abrir hoja de ese día lista para imprimir"
                 >
                   <IconPrinter className="h-4 w-4" />
@@ -651,37 +651,37 @@ function VistaSemanal({
                       <button
                         onClick={() => onAvisarDisponible(cita.id)}
                         disabled={avisando === cita.id}
-                        className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-white disabled:opacity-50"
+                        className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-white disabled:opacity-50"
                         title="Avisar por WhatsApp a tu siguiente cliente de que ya estás disponible"
                       >
-                        <IconBell className="h-3 w-3" />
+                        <IconBell className="h-3.5 w-3.5" />
                       </button>
                     )}
                     {cita.estado === "confirmada" && (
                       <>
                         <button
                           onClick={() => onFinalizar(cita)}
-                          className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white"
+                          className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-600 text-white"
                           title="Cobrar"
                           aria-label="Cobrar"
                         >
-                          <IconCheck className="h-3 w-3" />
+                          <IconCheck className="h-3.5 w-3.5" />
                         </button>
                         <button
                           onClick={() =>
                             onCambiarEstado(cita.id, "no_presentada")
                           }
-                          className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-white"
+                          className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-500 text-white"
                           title="Marcar como no presentada"
                         >
-                          <IconAlertCircle className="h-3 w-3" />
+                          <IconAlertCircle className="h-3.5 w-3.5" />
                         </button>
                         <button
                           onClick={() => onCambiarEstado(cita.id, "cancelada")}
-                          className="flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-white"
+                          className="flex h-7 w-7 items-center justify-center rounded-full bg-red-600 text-white"
                           title="Cancelar"
                         >
-                          <IconX className="h-3 w-3" />
+                          <IconX className="h-3.5 w-3.5" />
                         </button>
                       </>
                     )}
