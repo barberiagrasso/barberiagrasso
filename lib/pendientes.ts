@@ -80,9 +80,9 @@ export async function pendientesAbiertos(): Promise<Pendiente[]> {
     {
       id: "csp-obligatoria",
       prioridad: "importante",
-      titulo: "Pasar la política de contenido (CSP) de 'informe' a obligatoria",
-      porQue: "Ahora la CSP estricta solo avisa en la consola; cuando se compruebe que no bloquea nada legítimo, se hace obligatoria y protege de scripts inyectados.",
-      como: "Abrir la web en el móvil y el ordenador, recorrer reservar, perfil, tienda, panel; mirar la consola del navegador (avisos 'Content Security Policy'). Si no hay avisos legítimos, pedir a David que la active.",
+      titulo: "Comprobar la política de contenido (CSP) en el panel",
+      porQue: "En la parte de clientes ya es obligatoria (comprobada el 10/12). En el panel solo avisa; falta comprobarlo para activarla también ahí.",
+      como: "En Chrome del ordenador, Ctrl+Mayús+J → Console. Recorrer agenda, clientes, caja, finanzas, stock y portafolio del panel. Si no sale ningún aviso 'Content Security Policy', pedir que se active.",
     },
     {
       id: "dominio-canonico",

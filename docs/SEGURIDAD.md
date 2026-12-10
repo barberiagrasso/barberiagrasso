@@ -10,7 +10,7 @@ Importante: este informe no inventa resultados. No se ha podido probar contra la
 | ID | Hallazgo | Estado | Qué se hizo / qué falta |
 |----|----------|--------|--------------------------|
 | F-1 | Panel `/admin/login` público (Alta) | 🟡 parcial · ⏳ resto | Ya existía: límite de intentos por cuenta (8/15 min) y por IP (30/15 min), autorización comprobada en servidor en 72 de las 73 rutas `/api/admin/*` (la otra es el login). Nuevo: `noindex` y `no-store` en el panel. **Falta** el 2FA obligatorio (ver "Necesita tu intervención") y alerta de accesos sospechosos. |
-| F-2 | CSP débil (Baja) | 🟡 | CSP estricta añadida en modo *Report-Only* (no bloquea). Hay que comprobar en pruebas que no avisa de nada legítimo y luego pasarla a obligatoria. Sigue 'unsafe-inline' porque Next.js lo necesita sin nonces. |
+| F-2 | CSP débil (Baja) | ✅ clientes · 🟡 panel | CSP estricta añadida en modo *Report-Only* (no bloquea). Hay que comprobar en pruebas que no avisa de nada legítimo y luego pasarla a obligatoria. Sigue 'unsafe-inline' porque Next.js lo necesita sin nonces. |
 | F-3 | Faltan COOP y COEP (Media) | 🟡 COOP/CORP · — COEP | COOP `same-origin` y CORP `same-site` añadidas. COEP `require-corp` no se activa: rompería las fotos de Supabase y Google. Decisión razonada, no omisión. |
 | F-4 | Tecnología y dominio (Info.) | 🟡 cabecera · ⏳ dominio | `x-powered-by` desactivado. Dominio canónico: falta que David confirme si será `barberiagrasso.es` o `.vercel.app`; hasta entonces no se toca. |
 

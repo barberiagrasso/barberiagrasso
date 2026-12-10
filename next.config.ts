@@ -51,14 +51,24 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=()" },
-          // F-2: política estricta en modo informe (no bloquea, solo anota).
-          { key: "Content-Security-Policy-Report-Only", value: CSP_ESTRICTA },
           // F-3: aislamiento entre ventanas y recursos de otros sitios.
           // COEP (require-corp) NO se activa a propósito: rompería las fotos
           // de Supabase y Google, que no mandan la cabecera que exige.
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
           { key: "Cross-Origin-Resource-Policy", value: "same-site" },
         ],
+      },
+      // F-2: política estricta OBLIGATORIA en la parte de clientes
+      // (comprobada por David en consola el 10/12/2026: portada, reserva,
+      // acceso y perfil sin avisos). Sustituye a la mínima de arriba.
+      {
+        source: "/((?!admin).*)",
+        headers: [{ key: "Content-Security-Policy", value: CSP_ESTRICTA + "; upgrade-insecure-requests" }],
+      },
+      // En el panel sigue en modo informe hasta comprobarlo.
+      {
+        source: "/admin/:path*",
+        headers: [{ key: "Content-Security-Policy-Report-Only", value: CSP_ESTRICTA }],
       },
       // El panel y sus API nunca deben aparecer en buscadores ni guardarse.
       {
