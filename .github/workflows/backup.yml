@@ -35,7 +35,7 @@ jobs:
           gzip backup.json
 
       - name: Subir la copia como artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backup-${{ github.run_id }}
           path: backup.json.gz
