@@ -11,11 +11,11 @@ import type { NextConfig } from "next";
 const SUPABASE = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const CSP_ESTRICTA = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.googletagmanager.com",
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: ${SUPABASE} https://www.googletagmanager.com https://*.google-analytics.com https://pay.google.com`,
   "font-src 'self' data:",
-  `connect-src 'self' ${SUPABASE} https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com`,
+  `connect-src 'self' blob: data: ${SUPABASE} https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com`,
   "media-src 'self' blob:",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
@@ -23,7 +23,8 @@ const CSP_ESTRICTA = [
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "object-src 'none'",
-  "upgrade-insecure-requests",
+  // "upgrade-insecure-requests" se añadirá al pasarla a obligatoria: en
+  // modo informe el navegador la ignora y avisa en la consola.
 ].join("; ");
 
 const nextConfig: NextConfig = {
