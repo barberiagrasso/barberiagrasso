@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireRolAdminApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { requireGestorApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { filtrarSedesGestionadas, gestionaSede, type CuentaPanel } from "@/lib/nivelAcceso";
+import { profesionalesGestionados } from "@/lib/nivelAccesoServidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fechaEnMadrid, minutosDeHora, minutosEnMadrid } from "@/lib/horarioLocal";
 import { ingresoCitaCentimos, type BonoParaComision, type CitaParaFacturacion } from "@/lib/facturacionCita";
@@ -17,7 +19,8 @@ export const dynamic = "force-dynamic";
 
 // GRASSO PERFORMANCE IA: rendimiento y ocupación de cada barbero en las
 // últimas semanas, para el análisis y el simulador de horarios.
-// SOLO LECTURA: no crea tablas ni cambia horarios. Solo el dueño (rol admin).
+// SOLO LECTURA: no crea tablas ni cambia horarios. El dueño ve todas las
+// sedes; el encargado, solo la suya (sus barberos, turnos y citas de allí).
 
 type Supa = ReturnType<typeof createAdminClient>;
 
@@ -120,8 +123,9 @@ function partirPorDias(inicioISO: string, finISO: string, desde: string, hasta: 
 }
 
 export async function GET(request: NextRequest) {
+  let admin: CuentaPanel;
   try {
-    await requireRolAdminApi();
+    ({ admin } = await requireGestorApi());
   } catch (err) {
     if (err instanceof NoAutorizadoError) return NextResponse.json({ error: err.message }, { status: 401 });
     throw err;
@@ -133,7 +137,7 @@ export async function GET(request: NextRequest) {
   const supabase = createAdminClient();
 
   try {
-    const [{ data: barberos }, { data: sedes }, { data: horarios }, { data: excepciones }, { data: bloqueos }, { data: vacaciones }, citas] =
+    const [{ data: todosLosBarberos }, { data: todasLasSedes }, { data: horarios }, { data: excepciones }, { data: bloqueos }, { data: vacaciones }, todasLasCitas, deSuSede] =
       await Promise.all([
         supabase.from("profesionales").select("id, nombre").eq("activo", true).order("nombre"),
         supabase.from("sedes").select("id, nombre").order("nombre"),
@@ -151,9 +155,18 @@ export async function GET(request: NextRequest) {
           .lte("fecha_inicio", hasta)
           .gte("fecha_fin", desde),
         cargarCitas(supabase, desde, hasta),
+        profesionalesGestionados(admin), // null = todos (dueño)
       ]);
 
-    const turnos: TurnoSemanal[] = (horarios ?? []).map((h) => ({
+    // Encargado: solo lo de su sede. Para el dueño estos filtros no quitan nada.
+    const barberos = (todosLosBarberos ?? []).filter((b) => deSuSede === null || deSuSede.includes(b.id));
+    const idsBarberos = new Set(barberos.map((b) => b.id));
+    const sedes = filtrarSedesGestionadas(admin, todasLasSedes ?? []);
+    const citas = todasLasCitas.filter((c) => idsBarberos.has(c.profesionalId) && gestionaSede(admin, c.sedeId));
+
+    const turnos: TurnoSemanal[] = (horarios ?? [])
+      .filter((h) => idsBarberos.has(h.profesional_id) && gestionaSede(admin, h.sede_id))
+      .map((h) => ({
       profesionalId: h.profesional_id,
       sedeId: h.sede_id,
       diaSemana: h.dia_semana,
@@ -163,7 +176,9 @@ export async function GET(request: NextRequest) {
       descansoFinMin: h.descanso_fin ? minutosDeHora(h.descanso_fin) : null,
     }));
 
-    const excepcionesDescanso: ExcepcionDescanso[] = (excepciones ?? []).map((e) => ({
+    const excepcionesDescanso: ExcepcionDescanso[] = (excepciones ?? [])
+      .filter((e) => idsBarberos.has(e.profesional_id))
+      .map((e) => ({
       profesionalId: e.profesional_id,
       fecha: e.fecha,
       inicioMin: minutosDeHora(e.hora_inicio),
@@ -172,11 +187,15 @@ export async function GET(request: NextRequest) {
 
     const ausencias: AusenciaDia[] = [];
     for (const b of bloqueos ?? []) {
+      // Cierres de toda la sede (sin barbero) o de un barbero suyo, y solo de su sede.
+      if (b.profesional_id && !idsBarberos.has(b.profesional_id)) continue;
+      if (b.sede_id && !gestionaSede(admin, b.sede_id)) continue;
       for (const d of partirPorDias(b.fecha_inicio, b.fecha_fin, desde, hasta)) {
         ausencias.push({ profesionalId: b.profesional_id, sedeId: b.sede_id, ...d });
       }
     }
     for (const v of vacaciones ?? []) {
+      if (!idsBarberos.has(v.profesional_id)) continue;
       for (const fecha of fechasEntre(v.fecha_inicio < desde ? desde : v.fecha_inicio, v.fecha_fin > hasta ? hasta : v.fecha_fin)) {
         ausencias.push({ profesionalId: v.profesional_id, sedeId: null, fecha, inicioMin: 0, finMin: 1440 });
       }
@@ -185,8 +204,8 @@ export async function GET(request: NextRequest) {
     const analisis = analizarRendimiento({
       desde,
       hasta,
-      barberos: barberos ?? [],
-      sedes: sedes ?? [],
+      barberos,
+      sedes,
       turnos,
       excepciones: excepcionesDescanso,
       ausencias,

@@ -191,7 +191,10 @@ export default function ComisionesClient({ rol }: { rol: string }) {
   }
 
   const esMesActual = mes === mesActualStr();
-  const propia = rol !== "admin" ? datos?.filas[0] : undefined;
+  // Dueño y encargado ven la tabla del equipo (el encargado, solo los
+  // barberos de su sede: lo filtra la API). Editar tramos: solo el dueño.
+  const vistaEquipo = rol === "admin" || rol === "encargado";
+  const propia = !vistaEquipo ? datos?.filas[0] : undefined;
 
   return (
     <div className="space-y-5">
@@ -222,7 +225,7 @@ export default function ComisionesClient({ rol }: { rol: string }) {
 
       {cargandoDatos && !datos ? (
         <p className="text-sm text-stone-500">Calculando…</p>
-      ) : rol === "admin" ? (
+      ) : vistaEquipo ? (
         <>
           {/* --- Vista de administrador: todo el equipo --- */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

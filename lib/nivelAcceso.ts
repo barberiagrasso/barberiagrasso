@@ -59,6 +59,21 @@ export function filtrarSedesGestionadas<T extends { id: string }>(cuenta: Cuenta
   return sedes.filter((s) => gestionadas.includes(s.id));
 }
 
+/** Un id de sede que no existe: filtrar por él no devuelve nada. */
+export const SEDE_NINGUNA = "00000000-0000-0000-0000-000000000000";
+
+/**
+ * Sede de un informe (Informes, Rendimiento…): el dueño elige ("todas" o
+ * una sede); el encargado ve SIEMPRE la suya, pida lo que pida en la URL.
+ * Cualquier otra cuenta recibe una sede inexistente (no verá nada) — así
+ * un fallo nunca acaba mostrando "todas".
+ */
+export function sedeDelInforme(cuenta: CuentaConNivel, pedida: string | null | undefined): string {
+  const gestionadas = sedesGestionadas(cuenta);
+  if (gestionadas === null) return pedida || "todas";
+  return gestionadas[0] ?? SEDE_NINGUNA;
+}
+
 /**
  * ¿Puede gestionar a un profesional que trabaja en estas sedes? El dueño
  * siempre; un encargado si el profesional trabaja (también) en su sede.

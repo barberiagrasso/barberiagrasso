@@ -2,7 +2,8 @@ import { registrarAuditoria } from "@/lib/auditoria";
 import { NextRequest, NextResponse } from "next/server";
 import { differenceInCalendarDays } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
-import { requireRolAdminApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { requireGestorApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { sedeDelInforme, type CuentaPanel } from "@/lib/nivelAcceso";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   parseRango,
@@ -49,8 +50,11 @@ function uno<T>(v: T | T[] | null): T | null {
  * están "en riesgo" de volverse inactivos.
  */
 export async function GET(request: NextRequest) {
+  // Dueño (todas las sedes) o encargado (solo la suya, ver sedeDelInforme).
+  let admin: CuentaPanel;
   try {
-    const { admin: adminAud } = await requireRolAdminApi();
+    ({ admin } = await requireGestorApi());
+    const adminAud = admin;
     await registrarAuditoria({ adminId: adminAud.id, adminNombre: adminAud.nombre ?? "—", accion: "exportar_clientes", entidad: "clientes", detalle: { nota: "petición autorizada" } });
   } catch (err) {
     if (err instanceof NoAutorizadoError)
@@ -59,7 +63,7 @@ export async function GET(request: NextRequest) {
   }
 
   const params = request.nextUrl.searchParams;
-  const sedeId = params.get("sedeId");
+  const sedeId = sedeDelInforme(admin, params.get("sedeId"));
   const desdeStr = params.get("desde");
   const hastaStr = params.get("hasta");
   if (!desdeStr || !hastaStr) {

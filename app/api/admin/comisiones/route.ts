@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { esGestor, type CuentaPanel } from "@/lib/nivelAcceso";
+import { profesionalesGestionados } from "@/lib/nivelAccesoServidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseRango } from "@/lib/informes";
 import { calcularComision, calcularRanking, rangoDelMes, siguienteTramo, mesActualStr, type TramoComision } from "@/lib/comisiones";
@@ -55,10 +57,12 @@ interface FilaComision {
  * posición. Tampoco recibe los totales del equipo. El rol "admin" recibe
  * a todo el equipo activo (con 0€ los que no hayan facturado nada ese
  * mes) más a cualquier barbero ya dado de baja que sí facturara ese mes,
- * y sí ve los totales.
+ * y sí ve los totales. El encargado de una sede (lib/nivelAcceso.ts)
+ * recibe las filas de los barberos que trabajan en su sede, y los totales
+ * de esas filas.
  */
 export async function GET(request: NextRequest) {
-  let admin: { rol: string; profesional_id: string | null };
+  let admin: CuentaPanel;
   try {
     ({ admin } = await requireAdminApi());
   } catch (err) {
@@ -71,9 +75,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Mes inválido." }, { status: 400 });
   }
 
-  // Todo lo que no sea el dueño (barbero y, de momento, también el
-  // encargado) ve solo su propia comisión.
-  if (admin.rol !== "admin" && !admin.profesional_id) {
+  // El barbero ve solo su propia comisión: necesita tener ficha.
+  if (!esGestor(admin) && !admin.profesional_id) {
     return NextResponse.json({ error: "Tu cuenta no está enlazada a ningún profesional." }, { status: 400 });
   }
 
@@ -200,7 +203,7 @@ export async function GET(request: NextRequest) {
   }));
   filasConRanking.sort((a, b) => b.facturacionCentimos - a.facturacionCentimos);
 
-  if (admin.rol !== "admin") {
+  if (!esGestor(admin)) {
     const propia = filasConRanking.find((f) => f.profesionalId === admin.profesional_id);
     return NextResponse.json({
       mes,
@@ -213,14 +216,21 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  const totalComisionCentimos = filasConRanking.reduce((acc, f) => acc + f.comisionCentimos, 0);
-  const totalFacturacionCentimos = filasConRanking.reduce((acc, f) => acc + f.facturacionCentimos, 0);
-  const totalProductosCentimos = filasConRanking.reduce((acc, f) => acc + f.productosCentimos, 0);
-  const totalComisionProductosCentimos = filasConRanking.reduce((acc, f) => acc + f.comisionProductosCentimos, 0);
+  // Encargado: solo los barberos de su sede (y él mismo). El dueño: todos.
+  const suyos = await profesionalesGestionados(admin);
+  const filas =
+    suyos === null
+      ? filasConRanking
+      : filasConRanking.filter((f) => suyos.includes(f.profesionalId) || f.profesionalId === admin.profesional_id);
+
+  const totalComisionCentimos = filas.reduce((acc, f) => acc + f.comisionCentimos, 0);
+  const totalFacturacionCentimos = filas.reduce((acc, f) => acc + f.facturacionCentimos, 0);
+  const totalProductosCentimos = filas.reduce((acc, f) => acc + f.productosCentimos, 0);
+  const totalComisionProductosCentimos = filas.reduce((acc, f) => acc + f.comisionProductosCentimos, 0);
 
   return NextResponse.json({
     mes,
-    filas: filasConRanking,
+    filas,
     totalComisionCentimos,
     totalFacturacionCentimos,
     totalProductosCentimos,

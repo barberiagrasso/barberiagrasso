@@ -25,15 +25,17 @@ const SOLO_ADMIN = new Set([
 ]);
 
 // De las de arriba, las que también ve el encargado de una sede (nivel
-// "encargado", lib/nivelAcceso.ts): el día a día de SU sede. Mi barbería
-// la ve solo para consultar (precios, productos…), sin poder cambiarla.
-// Informes, Rendimiento, Campañas, Auditoría, etc. siguen siendo del
-// dueño.
+// "encargado", lib/nivelAcceso.ts): el día a día y los números de SU
+// sede. Mi barbería la ve solo para consultar (precios, productos…), sin
+// poder cambiarla. Campañas, Plantillas, Auditoría, Errores y Pendientes
+// siguen siendo del dueño.
 const TAMBIEN_ENCARGADO = new Set([
   "/admin/bloqueos",
   "/admin/clientes",
   "/admin/profesionales",
   "/admin/mi-barberia",
+  "/admin/informes",
+  "/admin/rendimiento",
 ]);
 
 // Menú más corto que antes (pedido de Diego): Servicios, Productos y
