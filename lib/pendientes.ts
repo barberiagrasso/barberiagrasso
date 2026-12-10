@@ -78,13 +78,6 @@ export async function pendientesAbiertos(): Promise<Pendiente[]> {
       como: "Supabase → Database → Backups: ver que hay copias diarias (plan Pro) y comprobar que el workflow Backup de GitHub Actions termina en verde. Probar restaurar en un proyecto aparte.",
     },
     {
-      id: "csp-obligatoria",
-      prioridad: "importante",
-      titulo: "Comprobar la política de contenido (CSP) en el panel",
-      porQue: "En la parte de clientes ya es obligatoria (comprobada el 10/12). En el panel solo avisa; falta comprobarlo para activarla también ahí.",
-      como: "En Chrome del ordenador, Ctrl+Mayús+J → Console. Recorrer agenda, clientes, caja, finanzas, stock y portafolio del panel. Si no sale ningún aviso 'Content Security Policy', pedir que se active.",
-    },
-    {
       id: "dominio-canonico",
       prioridad: "importante",
       titulo: "Decidir el dominio oficial (barberiagrasso.es o .vercel.app)",

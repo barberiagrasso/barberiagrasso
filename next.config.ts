@@ -58,17 +58,12 @@ const nextConfig: NextConfig = {
           { key: "Cross-Origin-Resource-Policy", value: "same-site" },
         ],
       },
-      // F-2: política estricta OBLIGATORIA en la parte de clientes
-      // (comprobada por David en consola el 10/12/2026: portada, reserva,
-      // acceso y perfil sin avisos). Sustituye a la mínima de arriba.
+      // F-2: política estricta OBLIGATORIA en toda la web (comprobada por
+      // David en consola el 10/12/2026: portada, reserva, acceso, perfil y
+      // panel sin avisos). Sustituye a la mínima de arriba.
       {
-        source: "/((?!admin).*)",
+        source: "/:path*",
         headers: [{ key: "Content-Security-Policy", value: CSP_ESTRICTA + "; upgrade-insecure-requests" }],
-      },
-      // En el panel sigue en modo informe hasta comprobarlo.
-      {
-        source: "/admin/:path*",
-        headers: [{ key: "Content-Security-Policy-Report-Only", value: CSP_ESTRICTA }],
       },
       // El panel y sus API nunca deben aparecer en buscadores ni guardarse.
       {

@@ -122,5 +122,5 @@ Detalle completo y estados en `docs/SEGURIDAD.md` (rama `seguridad/endurecimient
 - [ ] Vercel → Firewall: Bot Protection + límite de peticiones en `/api/*` y `/admin/login` (comprobar antes que el plan lo incluye).
 - [ ] GitHub: proteger `main`, activar Secret scanning y Push protection.
 - [ ] Comprobar copias de seguridad de Supabase y probar una restauración.
-- [ ] Comprobar la CSP en modo informe (consola del navegador) y pedir que se active como obligatoria.
+- [x] CSP estricta obligatoria en toda la web (comprobada por David el 10/12/2026).
 - [ ] Decidir el dominio oficial y configurarlo en Vercel.
