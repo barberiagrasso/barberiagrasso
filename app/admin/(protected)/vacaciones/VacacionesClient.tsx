@@ -80,7 +80,13 @@ export default function VacacionesClient({
   profesionalIdPropio: string | null;
   nombrePropio: string | null;
 }) {
-  const esAdmin = rol === "admin";
+  // Vista de gestión (calendario de todo el equipo, aprobar/rechazar,
+  // dar de alta por un barbero): dueño o encargado. El encargado recibe
+  // del servidor solo los barberos de su sede (ver GET de
+  // /api/admin/vacaciones). Bloquear fechas para pedir vacaciones y
+  // saltarse esos bloqueos sigue siendo solo del dueño.
+  const esAdmin = rol === "admin" || rol === "encargado";
+  const esDueno = rol === "admin";
   const router = useRouter();
   const hoy = new Date();
   const [mesVisible, setMesVisible] = useState({ anio: hoy.getFullYear(), mes: hoy.getMonth() + 1 });
@@ -163,7 +169,7 @@ export default function VacacionesClient({
   // que en "Bloquear fechas" — más claro y fiable que intentar adivinar
   // si un segundo clic amplía el rango o empieza uno nuevo.
   function clicarDia(fecha: string) {
-    if (!esAdmin && fechasBloqueadas.has(fecha)) return; // un barbero no puede ni empezar a seleccionar ahí
+    if (!esDueno && fechasBloqueadas.has(fecha)) return; // solo el dueño puede saltarse un bloqueo
     setSeleccion({ inicio: fecha, fin: fecha });
     setError(null);
   }
@@ -325,7 +331,7 @@ export default function VacacionesClient({
               <button
                 key={fecha}
                 onClick={() => clicarDia(fecha)}
-                disabled={!esAdmin && bloqueado}
+                disabled={!esDueno && bloqueado}
                 className={
                   "flex min-h-[54px] flex-col items-start gap-0.5 rounded-lg border p-1 text-left text-[11px] transition " +
                   (enSeleccion
@@ -333,7 +339,7 @@ export default function VacacionesClient({
                     : bloqueado
                       ? "border-stone-200 bg-stone-100"
                       : "border-stone-200 bg-white hover:border-stone-300") +
-                  (!esAdmin && bloqueado ? " cursor-not-allowed opacity-60" : " cursor-pointer")
+                  (!esDueno && bloqueado ? " cursor-not-allowed opacity-60" : " cursor-pointer")
                 }
               >
                 <span className="font-medium text-stone-600">{dia}</span>
@@ -430,7 +436,7 @@ export default function VacacionesClient({
         {!seleccion && (
           <p className="mt-3 text-xs text-stone-400">
             Toca un día del calendario para empezar; luego puedes ajustar la fecha de inicio y la de fin a mano en el
-            panel (pueden ser el mismo día). {esAdmin ? "" : "No puedes pedir días ya bloqueados ni ya ocupados por otro barbero."}
+            panel (pueden ser el mismo día). {esDueno ? "" : esAdmin ? "No se pueden pedir días bloqueados por el dueño." : "No puedes pedir días ya bloqueados ni ya ocupados por otro barbero."}
           </p>
         )}
         {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
@@ -504,7 +510,7 @@ export default function VacacionesClient({
           </div>
         )}
 
-        {esAdmin && (
+        {esDueno && (
           <div>
             <h2 className="mb-2 text-sm font-semibold text-stone-800">Bloquear fechas para pedir vacaciones</h2>
             <div className="space-y-2 rounded-lg border border-stone-200 bg-white p-3 text-sm">

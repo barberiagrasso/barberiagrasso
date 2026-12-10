@@ -6,10 +6,11 @@ import StockClient from "./StockClient";
 export const dynamic = "force-dynamic";
 
 // Stock de productos por sede. La ve el dueño (todas las sedes) y el
-// barbero encargado de stock de cada sede (solo la suya).
+// barbero encargado de stock de cada sede (solo la suya), y el encargado
+// de sede (nivel "encargado"), la suya.
 export default async function StockPage() {
   const { admin } = await requireAdmin();
-  if (admin.rol !== "admin" && !(await esEncargadoDeStock(admin.id))) redirect("/admin/dashboard");
+  if (admin.rol === "barbero" && !(await esEncargadoDeStock(admin.id))) redirect("/admin/dashboard");
 
   return (
     <div>

@@ -5,13 +5,11 @@ import { usePathname } from "next/navigation";
 
 // Estas secciones son solo para rol "admin" (ver requireRolAdmin en
 // lib/adminAuth.ts) — una cuenta de equipo (rol "barbero") ni las ve en
-// el menú ni puede entrar a la URL directamente. "Mi barbería" sí la ven
-// los dos roles: dentro, su propia pestaña "Equipo" es la que se oculta
-// para un barbero (ver MiBarberiaClient.tsx).
-// Clientes, Mi barbería (servicios, productos, bonos, equipo, sedes y
-// portafolio) y Errores del sistema también son solo del dueño (pedido de
-// Diego, 27/10/2026): los barberos no editan precios ni ven la cartera de
-// clientes.
+// el menú ni puede entrar a la URL directamente.
+// Clientes, Mi barbería (servicios, productos, bonos, sedes y
+// portafolio), Equipo y Errores del sistema también son solo del dueño
+// (pedido de Diego, 27/10/2026): los barberos no editan precios, ni el
+// equipo, ni ven la cartera de clientes.
 const SOLO_ADMIN = new Set([
   "/admin/campanas",
   "/admin/plantillas",
@@ -19,10 +17,23 @@ const SOLO_ADMIN = new Set([
   "/admin/bloqueos",
   "/admin/auditoria",
   "/admin/clientes",
+  "/admin/profesionales",
   "/admin/mi-barberia",
   "/admin/errores",
   "/admin/rendimiento",
   "/admin/pendientes",
+]);
+
+// De las de arriba, las que también ve el encargado de una sede (nivel
+// "encargado", lib/nivelAcceso.ts): el día a día de SU sede. Mi barbería
+// la ve solo para consultar (precios, productos…), sin poder cambiarla.
+// Informes, Rendimiento, Campañas, Auditoría, etc. siguen siendo del
+// dueño.
+const TAMBIEN_ENCARGADO = new Set([
+  "/admin/bloqueos",
+  "/admin/clientes",
+  "/admin/profesionales",
+  "/admin/mi-barberia",
 ]);
 
 // Menú más corto que antes (pedido de Diego): Servicios, Productos y
@@ -32,12 +43,15 @@ const SOLO_ADMIN = new Set([
 // (AgendaClient.tsx) en vez de una sección aparte, y WhatsApp pasó a ser
 // la burbuja flotante de todo el panel (WhatsAppFlotante.tsx) en vez de
 // una pestaña — las rutas /admin/servicios, /admin/productos,
-// /admin/profesionales, /admin/lista-espera y /admin/conversaciones
-// siguen existiendo por si hay algún enlace guardado, solo que ya no
+// /admin/lista-espera y /admin/conversaciones siguen existiendo por si hay algún enlace guardado, solo que ya no
 // aparecen aquí.
 // Menú agrupado por áreas, al estilo de Booksy (pedido de David,
 // 19/11/2026): pocas pestañas arriba y, dentro de cada área, una segunda
 // tira con sus secciones. Cada sección vive en un único sitio.
+// "Equipo" (alta de barberos, sedes, servicios, horario y acceso al
+// panel) salió de "Mi barbería" y vive en "Personal", junto a la ficha
+// de cada barbero (pedido del 10/12/2026). Usa la ruta que ya existía,
+// /admin/profesionales.
 const GRUPOS: { label: string; items: { href: string; label: string }[] }[] = [
   { label: "Agenda", items: [
     { href: "/admin/dashboard", label: "Agenda" },
@@ -49,6 +63,7 @@ const GRUPOS: { label: string; items: { href: string; label: string }[] }[] = [
   ] },
   { label: "Personal", items: [
     { href: "/admin/personal", label: "Personal" },
+    { href: "/admin/profesionales", label: "Equipo" },
     { href: "/admin/asesor", label: "Asesor" },
     { href: "/admin/vacaciones", label: "Vacaciones" },
   ] },
@@ -89,8 +104,10 @@ const claseTab = (activo: boolean) =>
 
 export default function AdminNav({ rol, encargadoStock = false }: { rol: string; encargadoStock?: boolean }) {
   const pathname = usePathname();
+  const esGestor = rol === "admin" || rol === "encargado";
   const visible = (href: string) =>
-    (rol === "admin" || !SOLO_ADMIN.has(href)) && (href !== "/admin/stock" || rol === "admin" || encargadoStock);
+    (rol === "admin" || !SOLO_ADMIN.has(href) || (rol === "encargado" && TAMBIEN_ENCARGADO.has(href))) &&
+    (href !== "/admin/stock" || esGestor || encargadoStock);
   const grupos = GRUPOS.map((g) => ({ ...g, items: g.items.filter((i) => visible(i.href)) })).filter((g) => g.items.length > 0);
   const actual = grupos.find((g) => g.items.some((i) => pathname?.startsWith(i.href)));
 

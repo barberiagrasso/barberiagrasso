@@ -9,6 +9,8 @@ import NuevaCitaRapida from "./NuevaCitaRapida";
 import WhatsAppFlotante from "./WhatsAppFlotante";
 import InactividadAutoLogout from "./InactividadAutoLogout";
 import { pendientesAbiertos } from "@/lib/pendientes";
+import { nombreNivel, type CuentaPanel } from "@/lib/nivelAcceso";
+import { profesionalesGestionados } from "@/lib/nivelAccesoServidor";
 
 // Cuántos días hacia atrás se cuentan los fallos del asistente para el
 // aviso — lo suficiente para no perder de vista uno del fin de semana sin
@@ -20,6 +22,24 @@ const DIAS_FALLOS_ASISTENTE = 7;
 // llamar a funciones impuras durante el render de un componente.
 function fechaHaceNDiasISO(dias: number): string {
   return new Date(Date.now() - dias * 24 * 3600 * 1000).toISOString();
+}
+
+// Solicitudes de vacaciones que ESTA cuenta tiene que aprobar: todas para
+// el dueño; para el encargado, las de los barberos de su sede (menos las
+// suyas, que las aprueba el dueño); ninguna para un barbero.
+async function vacacionesPorAprobar(admin: CuentaPanel): Promise<number> {
+  if (admin.rol === "barbero") return 0;
+  let consulta = createAdminClient()
+    .from("solicitudes_vacaciones")
+    .select("id", { count: "exact", head: true })
+    .eq("estado", "pendiente");
+  if (admin.rol === "encargado") {
+    const ids = ((await profesionalesGestionados(admin)) ?? []).filter((id) => id !== admin.profesional_id);
+    if (ids.length === 0) return 0;
+    consulta = consulta.in("profesional_id", ids);
+  }
+  const { count } = await consulta;
+  return count ?? 0;
 }
 
 export default async function ProtectedAdminLayout({
@@ -41,7 +61,7 @@ export default async function ProtectedAdminLayout({
     { count: escaladasPendientes },
     { count: fallosRecientes },
     { count: erroresSinResolver },
-    { count: vacacionesPendientes },
+    vacacionesPendientes,
     encargadoStock,
     pendientes,
   ] = await Promise.all([
@@ -62,13 +82,8 @@ export default async function ProtectedAdminLayout({
       .from("errores_sistema")
       .select("id", { count: "exact", head: true })
       .eq("resuelto", false),
-    // Solo le interesa al rol "admin" (es quien aprueba/rechaza) — se
-    // pide igualmente para todos y se filtra abajo, más simple que un
-    // if aparte, y el coste de una query de más es insignificante.
-    supabase
-      .from("solicitudes_vacaciones")
-      .select("id", { count: "exact", head: true })
-      .eq("estado", "pendiente"),
+    // Solo le interesa a quien aprueba/rechaza (dueño o encargado).
+    vacacionesPorAprobar(admin).catch(() => 0),
     // Antes iban uno detrás de otro; en paralelo el panel abre antes.
     admin.rol !== "admin" ? esEncargadoDeStock(admin.id) : Promise.resolve(false),
     admin.rol === "admin" ? pendientesAbiertos().catch(() => []) : Promise.resolve([]),
@@ -86,7 +101,10 @@ export default async function ProtectedAdminLayout({
             </span>
           </Link>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-body text-sm text-brand-white-dim">
-            <span>{admin.nombre || "Administrador"}</span>
+            <span>
+              {admin.nombre || "Administrador"}
+              {admin.rol === "encargado" && <span className="text-brand-white-dim/70"> · {nombreNivel(admin.rol)}</span>}
+            </span>
             <Link
               href="/admin/mi-perfil"
               className="underline decoration-brand-line hover:text-brand-yellow"
@@ -115,10 +133,10 @@ export default async function ProtectedAdminLayout({
       {((escaladasPendientes ?? 0) > 0 ||
         (fallosRecientes ?? 0) > 0 ||
         (admin.rol === "admin" && (erroresSinResolver ?? 0) > 0) ||
-        (admin.rol === "admin" && (vacacionesPendientes ?? 0) > 0)) && (
+        vacacionesPendientes > 0) && (
         <div className="border-b border-amber-300 bg-amber-50 px-4 py-2 print:hidden">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-1 text-sm text-amber-900">
-            {admin.rol === "admin" && (vacacionesPendientes ?? 0) > 0 && (
+            {vacacionesPendientes > 0 && (
               <Link
                 href="/admin/vacaciones"
                 className="underline decoration-amber-500 underline-offset-2 hover:text-amber-950"

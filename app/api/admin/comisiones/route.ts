@@ -71,7 +71,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Mes inválido." }, { status: 400 });
   }
 
-  if (admin.rol === "barbero" && !admin.profesional_id) {
+  // Todo lo que no sea el dueño (barbero y, de momento, también el
+  // encargado) ve solo su propia comisión.
+  if (admin.rol !== "admin" && !admin.profesional_id) {
     return NextResponse.json({ error: "Tu cuenta no está enlazada a ningún profesional." }, { status: 400 });
   }
 
@@ -198,7 +200,7 @@ export async function GET(request: NextRequest) {
   }));
   filasConRanking.sort((a, b) => b.facturacionCentimos - a.facturacionCentimos);
 
-  if (admin.rol === "barbero") {
+  if (admin.rol !== "admin") {
     const propia = filasConRanking.find((f) => f.profesionalId === admin.profesional_id);
     return NextResponse.json({
       mes,

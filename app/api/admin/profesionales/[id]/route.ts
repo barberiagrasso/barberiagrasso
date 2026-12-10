@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireRolAdminApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { gestorDeProfesionalApi } from "@/lib/nivelAccesoServidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -8,14 +8,10 @@ export const dynamic = "force-dynamic";
 // creadas no se puede borrar (la base de datos lo impide), así que se
 // desactiva en su lugar y deja de ofrecerse como opción nueva.
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    await requireRolAdminApi();
-  } catch (err) {
-    if (err instanceof NoAutorizadoError) return NextResponse.json({ error: err.message }, { status: 401 });
-    throw err;
-  }
-
   const { id } = await params;
+  // Dueño, o encargado si este barbero trabaja en su sede (lib/nivelAcceso.ts).
+  const acceso = await gestorDeProfesionalApi(id);
+  if (acceso.respuesta) return acceso.respuesta;
   const body = await request.json().catch(() => null);
   if (!body) return NextResponse.json({ error: "Cuerpo inválido." }, { status: 400 });
 

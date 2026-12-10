@@ -263,6 +263,7 @@ export default function CalendarioDia({
   bloqueos,
   servicios,
   esAdmin,
+  esDueno = false,
   profesionalIdPropio,
   cargando,
   onFinalizar,
@@ -282,6 +283,9 @@ export default function CalendarioDia({
   bloqueos: BloqueoAgenda[];
   servicios: ServicioOpcion[];
   esAdmin: boolean;
+  // Solo el dueño anula/reactiva recibos (el encargado gestiona la agenda
+  // de su sede, pero no el dinero ya cobrado).
+  esDueno?: boolean;
   // Ficha de barbero de la propia cuenta (null para el admin, o si la
   // cuenta no tiene una vinculada) — para saber si un bloqueo/vacación es
   // "propio" y por tanto se le puede mostrar el motivo y editarlo (ver
@@ -1228,6 +1232,7 @@ export default function CalendarioDia({
           cita={seleccionada}
           avisando={avisando}
           esAdmin={esAdmin}
+          esDueno={esDueno}
           onCerrar={() => setSeleccionada(null)}
           onFinalizar={() => {
             onFinalizar(seleccionada);
@@ -1840,6 +1845,7 @@ function DetalleCitaPanel({
   cita,
   avisando,
   esAdmin,
+  esDueno,
   onCerrar,
   onFinalizar,
   onCambiarEstado,
@@ -1850,6 +1856,7 @@ function DetalleCitaPanel({
   cita: Cita;
   avisando: string | null;
   esAdmin: boolean;
+  esDueno: boolean;
   onCerrar: () => void;
   onFinalizar: () => void;
   onCambiarEstado: (estado: string) => void;
@@ -2090,7 +2097,7 @@ function DetalleCitaPanel({
       {verRecibo && (
         <ReciboPanel
           citaId={cita.id}
-          esAdmin={esAdmin}
+          esAdmin={esDueno}
           onCerrar={(cambio) => {
             setVerRecibo(false);
             if (cambio) onRecargarAgenda();

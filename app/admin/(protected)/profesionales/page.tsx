@@ -1,11 +1,13 @@
-import { requireRolAdmin } from "@/lib/adminAuth";
+import { requireGestor } from "@/lib/adminAuth";
+import { filtrarSedesGestionadas } from "@/lib/nivelAcceso";
 import { createAdminClient } from "@/lib/supabase/admin";
 import ProfesionalesClient from "./ProfesionalesClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function ProfesionalesPage() {
-  await requireRolAdmin();
+  // Dueño (todo) o encargado (solo los barberos y la sede suya).
+  const { admin } = await requireGestor();
   const supabase = createAdminClient();
   const [{ data: sedes }, { data: servicios }] = await Promise.all([
     supabase.from("sedes").select("id, nombre").order("nombre"),
@@ -19,7 +21,11 @@ export default async function ProfesionalesPage() {
         Da de alta a un barbero, dile en qué sede(s) trabaja, qué servicios realiza y su horario
         semanal. Todo esto decide qué opciones ve el cliente al reservar.
       </p>
-      <ProfesionalesClient sedes={sedes ?? []} servicios={servicios ?? []} />
+      <ProfesionalesClient
+        sedes={filtrarSedesGestionadas(admin, sedes ?? [])}
+        servicios={servicios ?? []}
+        esDueno={admin.rol === "admin"}
+      />
     </div>
   );
 }

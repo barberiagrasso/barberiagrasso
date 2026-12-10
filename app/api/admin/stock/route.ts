@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdminApi, NoAutorizadoError } from "@/lib/adminApiAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sedesDeStock } from "@/lib/stockAcceso";
+import { esGestor } from "@/lib/nivelAcceso";
 import { estadoStock, unidadesAPedir } from "@/lib/stock";
 
 export const dynamic = "force-dynamic";
@@ -66,6 +67,9 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({
     esAdmin: admin.rol === "admin",
+    // Mínimos e ideales: el dueño o el encargado de sede (las sedes ya
+    // vienen filtradas por sedesDeStock).
+    puedeLimites: esGestor(admin),
     sedes: sedes.map((s) => ({ id: s.id, nombre: s.nombre, encargadoId: s.encargado_stock_admin_id })),
     sedeId: sede.id,
     productos: lista,

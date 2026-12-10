@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { esGestor } from "@/lib/nivelAcceso";
+import { profesionalesGestionados, puedeGestionarProfesional } from "@/lib/nivelAccesoServidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { seSolapanRangos } from "@/lib/vacaciones";
 
@@ -11,9 +13,15 @@ export const dynamic = "force-dynamic";
 // admin las necesita todas). El filtrado de "qué puede hacer con ellas"
 // (aprobar, rechazar, ver solo las suyas) vive en el resto de rutas y en
 // el propio cliente.
+//
+// Al encargado se le devuelven solo los barberos de SU sede (y sus
+// solicitudes, más la suya propia): es lo que gestiona. Las reglas de
+// solapamiento entre sedes se siguen comprobando en el servidor al pedir
+// y al aprobar.
 export async function GET(request: NextRequest) {
+  let admin;
   try {
-    await requireAdminApi();
+    ({ admin } = await requireAdminApi());
   } catch (err) {
     if (err instanceof NoAutorizadoError) return NextResponse.json({ error: err.message }, { status: 401 });
     throw err;
@@ -39,6 +47,15 @@ export async function GET(request: NextRequest) {
   // nada — cruza las dos sedes, como pidió Diego.
   const { data: profesionales } = await supabase.from("profesionales").select("id, nombre, foto_url").eq("activo", true).order("nombre");
 
+  if (admin.rol === "encargado") {
+    const gestionados = new Set((await profesionalesGestionados(admin)) ?? []);
+    const visible = (profesionalId: string | null) =>
+      (profesionalId !== null && gestionados.has(profesionalId)) || profesionalId === admin.profesional_id;
+    return NextResponse.json({
+      solicitudes: (solicitudes ?? []).filter((s) => visible(s.profesional_id)),
+      profesionales: (profesionales ?? []).filter((p) => visible(p.id)),
+    });
+  }
   return NextResponse.json({ solicitudes, profesionales });
 }
 
@@ -65,7 +82,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "La fecha de fin no puede ser anterior a la de inicio." }, { status: 400 });
   }
 
-  const esAdmin = admin.rol === "admin";
+  // Dueño o encargado: para cualquiera de los barberos que gestiona (el
+  // encargado, solo los de su sede). Un barbero, solo para sí mismo.
+  const esAdmin = esGestor(admin);
+  const esDueno = admin.rol === "admin";
   const profesionalId: string | null = esAdmin ? body.profesionalId || null : admin.profesional_id;
   if (!profesionalId) {
     return NextResponse.json(
@@ -74,12 +94,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (esAdmin && !esDueno && !(await puedeGestionarProfesional(admin, profesionalId))) {
+    return NextResponse.json({ error: "Ese barbero no es de tu sede." }, { status: 403 });
+  }
+
   const supabase = createAdminClient();
 
-  // Días bloqueados por el admin para pedir vacaciones: un barbero no
-  // puede saltárselos; el admin sí (es quien decide el bloqueo, puede
-  // hacer una excepción él mismo si hace falta).
-  if (!esAdmin) {
+  // Días bloqueados por el admin para pedir vacaciones: un barbero (ni un
+  // encargado) no puede saltárselos; el dueño sí (es quien decide el
+  // bloqueo, puede hacer una excepción él mismo si hace falta).
+  if (!esDueno) {
     const { data: bloqueados } = await supabase
       .from("dias_bloqueados_vacaciones")
       .select("fecha_inicio, fecha_fin")
@@ -123,7 +147,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const aprobarDirectamente = esAdmin && Boolean(body.aprobarDirectamente);
+  // Un encargado no se aprueba a sí mismo: sus vacaciones quedan
+  // pendientes para el dueño.
+  const propias = profesionalId === admin.profesional_id;
+  const aprobarDirectamente = esAdmin && Boolean(body.aprobarDirectamente) && (esDueno || !propias);
   const { data: solicitud, error } = await supabase
     .from("solicitudes_vacaciones")
     .insert({

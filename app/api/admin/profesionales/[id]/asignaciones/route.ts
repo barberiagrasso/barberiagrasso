@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireRolAdminApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { gestorDeProfesionalApi } from "@/lib/nivelAccesoServidor";
+import { gestionaSede } from "@/lib/nivelAcceso";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -9,19 +10,25 @@ export const dynamic = "force-dynamic";
 // marcados, no un cambio incremental). Sencillo de razonar y evita tener
 // que ir fila a fila.
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    await requireRolAdminApi();
-  } catch (err) {
-    if (err instanceof NoAutorizadoError) return NextResponse.json({ error: err.message }, { status: 401 });
-    throw err;
-  }
-
   const { id } = await params;
+  // Dueño, o encargado si este barbero trabaja en su sede (lib/nivelAcceso.ts).
+  const acceso = await gestorDeProfesionalApi(id);
+  if (acceso.respuesta) return acceso.respuesta;
+  const { admin } = acceso;
   const body = await request.json().catch(() => null);
-  const sedeIds: string[] = Array.isArray(body?.sedeIds) ? body.sedeIds : [];
+  let sedeIds: string[] = Array.isArray(body?.sedeIds) ? body.sedeIds : [];
   const servicioIds: string[] = Array.isArray(body?.servicioIds) ? body.servicioIds : [];
 
   const supabase = createAdminClient();
+
+  // El encargado solo puede poner o quitar SU sede; las demás sedes del
+  // barbero se quedan como estaban.
+  if (admin.rol !== "admin") {
+    const { data: actuales } = await supabase.from("profesional_sedes").select("sede_id").eq("profesional_id", id);
+    const otras = (actuales ?? []).map((r) => r.sede_id as string).filter((s) => !gestionaSede(admin, s));
+    const suya = sedeIds.filter((s) => gestionaSede(admin, s));
+    sedeIds = [...new Set([...otras, ...suya])];
+  }
 
   const { error: errorBorrarSedes } = await supabase.from("profesional_sedes").delete().eq("profesional_id", id);
   const { error: errorBorrarServicios } = await supabase

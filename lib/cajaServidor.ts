@@ -13,10 +13,11 @@ export interface SedeCaja {
 /**
  * Sedes que ve esta cuenta en Caja. El dueño: todas (y puede cerrar
  * todas). Un barbero: las sedes donde trabaja (para ABRIR) y las que
- * tenga como encargado de caja (para CERRAR). `faltaSql` = aún no se ha
- * ejecutado supabase/anadir-cierre-caja.sql.
+ * tenga como encargado de caja (para CERRAR). El encargado de sede (nivel
+ * "encargado", ver lib/nivelAcceso.ts) abre y cierra la de SU sede.
+ * `faltaSql` = aún no se ha ejecutado supabase/anadir-cierre-caja.sql.
  */
-export async function sedesDeCaja(admin: { id: string; rol: string; profesional_id?: string | null }): Promise<{ sedes: SedeCaja[]; faltaSql: boolean }> {
+export async function sedesDeCaja(admin: { id: string; rol: string; profesional_id?: string | null; sede_id?: string | null }): Promise<{ sedes: SedeCaja[]; faltaSql: boolean }> {
   const supabase = createAdminClient();
   const { data, error } = await supabase.from("sedes").select("id, nombre, encargado_caja_admin_id").order("nombre");
   if (error) return { sedes: [], faltaSql: true };
@@ -29,10 +30,11 @@ export async function sedesDeCaja(admin: { id: string; rol: string; profesional_
     const { data: ps } = await supabase.from("profesional_sedes").select("sede_id").eq("profesional_id", admin.profesional_id);
     deTrabajo = new Set((ps ?? []).map((p: { sede_id: string }) => p.sede_id));
   }
+  const esSuSede = (sedeId: string) => admin.rol === "encargado" && Boolean(admin.sede_id) && admin.sede_id === sedeId;
   return {
     sedes: todas
-      .filter((s) => deTrabajo.has(s.id) || s.encargado_caja_admin_id === admin.id)
-      .map((s) => ({ id: s.id, nombre: s.nombre, encargadoId: s.encargado_caja_admin_id, puedeCerrar: s.encargado_caja_admin_id === admin.id })),
+      .filter((s) => deTrabajo.has(s.id) || s.encargado_caja_admin_id === admin.id || esSuSede(s.id))
+      .map((s) => ({ id: s.id, nombre: s.nombre, encargadoId: s.encargado_caja_admin_id, puedeCerrar: s.encargado_caja_admin_id === admin.id || esSuSede(s.id) })),
     faltaSql: false,
   };
 }

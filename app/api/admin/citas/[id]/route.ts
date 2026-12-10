@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { addMinutes } from "date-fns";
 import { requireAdminApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { esGestor, gestionaSede } from "@/lib/nivelAcceso";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sincronizarCitaHubSpot } from "@/lib/hubspot";
 import { cancelarCita, ReservaError } from "@/lib/booking";
@@ -76,7 +77,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   // requireRolAdminApi en lib/adminApiAuth.ts para el resto de secciones
   // que aplican la misma restricción.
   if (body?.horaInicioISO) {
-    if (admin.rol !== "admin") {
+    if (!esGestor(admin)) {
       return NextResponse.json({ error: "Solo un administrador puede mover una cita de hora." }, { status: 403 });
     }
     const { data: citaActual } = await supabase
@@ -85,6 +86,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       .eq("id", id)
       .single();
     if (!citaActual) return NextResponse.json({ error: "Cita no encontrada." }, { status: 404 });
+    // El encargado, solo en su sede (ver lib/nivelAcceso.ts).
+    if (!gestionaSede(admin, citaActual.sede_id)) {
+      return NextResponse.json({ error: "Esa cita es de otra sede." }, { status: 403 });
+    }
 
     const servicioInfo = Array.isArray(citaActual.servicios) ? citaActual.servicios[0] : citaActual.servicios;
     const duracionMinutos = (servicioInfo as { duracion_minutos: number } | null)?.duracion_minutos ?? 30;

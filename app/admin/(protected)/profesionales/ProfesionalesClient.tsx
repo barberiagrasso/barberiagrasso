@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { AvatarProfesional } from "@/components/brand/AvatarProfesional";
 import { IconPencil } from "@/components/ui/Icons";
+import { nombreNivel, type Rol } from "@/lib/nivelAcceso";
 
 interface Sede {
   id: string;
@@ -21,6 +22,10 @@ interface Profesional {
   sede_ids: string[];
   servicio_ids: string[];
   usuario: string | null;
+  // Nivel de acceso de su cuenta del panel (null = todavía sin acceso).
+  nivel: Rol | null;
+  nivel_sede_id: string | null;
+  es_mi_cuenta: boolean;
 }
 interface Horario {
   id: string;
@@ -33,7 +38,17 @@ interface Horario {
 
 const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 
-export default function ProfesionalesClient({ sedes, servicios }: { sedes: Sede[]; servicios: Servicio[] }) {
+export default function ProfesionalesClient({
+  sedes,
+  servicios,
+  esDueno,
+}: {
+  sedes: Sede[];
+  servicios: Servicio[];
+  // false = encargado: solo ve los barberos de su sede (ya filtrados por
+  // la API) y no puede cambiar niveles de acceso.
+  esDueno: boolean;
+}) {
   const [profesionales, setProfesionales] = useState<Profesional[]>([]);
   const [cargando, setCargando] = useState(true);
   const [creando, setCreando] = useState(false);
@@ -153,6 +168,36 @@ export default function ProfesionalesClient({ sedes, servicios }: { sedes: Sede[
     cargar();
   }
 
+  // Nivel de acceso (solo el dueño). El valor del desplegable junta el
+  // nivel y, para el encargado, la sede: "barbero", "admin" o
+  // "encargado:<sedeId>".
+  const [cambiandoNivelId, setCambiandoNivelId] = useState<string | null>(null);
+
+  async function cambiarNivel(p: Profesional, valor: string) {
+    const [rol, sedeId] = valor.split(":") as [Rol, string | undefined];
+    const sede = sedes.find((s) => s.id === sedeId);
+    const aviso =
+      rol === "admin"
+        ? `¿Dar ACCESO TOTAL a ${p.nombre}? Podrá ver y cambiar todo, igual que tú (dinero, precios, cuentas…).`
+        : rol === "encargado"
+          ? `¿Hacer a ${p.nombre} encargado de ${sede?.nombre ?? "esa sede"}? Gestionará la agenda, el equipo, los cierres, las vacaciones, la caja y el stock de esa sede.`
+          : `¿Dejar a ${p.nombre} con acceso de barbero (solo lo suyo)?`;
+    if (!confirm(aviso)) return;
+    setCambiandoNivelId(p.id);
+    const res = await fetch("/api/admin/equipo", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ profesionalId: p.id, rol, sedeId: sedeId ?? null }),
+    });
+    const json = await res.json().catch(() => ({}));
+    setCambiandoNivelId(null);
+    if (!res.ok) {
+      alert(json.error || "No se pudo cambiar el nivel.");
+      return;
+    }
+    cargar();
+  }
+
   return (
     <div className="space-y-4">
       <button onClick={() => setCreando((v) => !v)} className="rounded-none bg-brand-black px-3 py-2 text-sm font-medium text-brand-white hover:opacity-85 transition-opacity">
@@ -250,17 +295,52 @@ export default function ProfesionalesClient({ sedes, servicios }: { sedes: Sede[
                 <button onClick={() => setExpandidoId(expandidoId === p.id ? null : p.id)} className="text-brand-yellow-dark underline">
                   {expandidoId === p.id ? "Cerrar" : "Sedes, servicios y horario"}
                 </button>
-                <button
-                  onClick={() => crearOResetearAcceso(p)}
-                  disabled={creandoAccesoId === p.id}
-                  className="text-blue-700 underline disabled:opacity-50"
-                >
-                  {creandoAccesoId === p.id
-                    ? "Un momento…"
-                    : p.usuario
-                      ? `Acceso: ${p.usuario} (restablecer)`
-                      : "Crear acceso al panel"}
-                </button>
+                {/* El encargado no puede restablecer cuentas de más nivel
+                    que un barbero (la API también lo impide). */}
+                {!esDueno && p.nivel && p.nivel !== "barbero" ? (
+                  <span className="text-stone-500">Acceso: {p.usuario}</span>
+                ) : (
+                  <button
+                    onClick={() => crearOResetearAcceso(p)}
+                    disabled={creandoAccesoId === p.id}
+                    className="text-blue-700 underline disabled:opacity-50"
+                  >
+                    {creandoAccesoId === p.id
+                      ? "Un momento…"
+                      : p.usuario
+                        ? `Acceso: ${p.usuario} (restablecer)`
+                        : "Crear acceso al panel"}
+                  </button>
+                )}
+                {p.usuario && p.nivel && (
+                  esDueno && !p.es_mi_cuenta ? (
+                    <label className="flex items-center gap-1 text-stone-600">
+                      Nivel:
+                      <select
+                        value={p.nivel === "encargado" ? `encargado:${p.nivel_sede_id ?? ""}` : p.nivel}
+                        disabled={cambiandoNivelId === p.id}
+                        onChange={(e) => cambiarNivel(p, e.target.value)}
+                        aria-label={`Nivel de acceso de ${p.nombre}`}
+                        className="rounded border border-stone-300 bg-white px-1 py-0.5 text-xs disabled:opacity-50"
+                      >
+                        <option value="barbero">{nombreNivel("barbero")}</option>
+                        {sedes.map((s) => (
+                          <option key={s.id} value={`encargado:${s.id}`}>
+                            {nombreNivel("encargado")} · {s.nombre}
+                          </option>
+                        ))}
+                        <option value="admin">{nombreNivel("admin")}</option>
+                      </select>
+                    </label>
+                  ) : (
+                    <span className="rounded bg-stone-100 px-1.5 py-0.5 text-stone-600">
+                      {nombreNivel(p.nivel)}
+                      {p.nivel === "encargado" && sedes.find((s) => s.id === p.nivel_sede_id)
+                        ? ` · ${sedes.find((s) => s.id === p.nivel_sede_id)?.nombre}`
+                        : ""}
+                    </span>
+                  )
+                )}
                 <button onClick={() => alternarActivo(p)} className={p.activo ? "text-red-700 underline" : "text-green-700 underline"}>
                   {p.activo ? "Desactivar" : "Reactivar"}
                 </button>
@@ -271,6 +351,7 @@ export default function ProfesionalesClient({ sedes, servicios }: { sedes: Sede[
                 profesional={p}
                 sedes={sedes}
                 servicios={servicios}
+                esDueno={esDueno}
                 onCambiado={cargar}
               />
             )}
@@ -285,17 +366,22 @@ function DetalleProfesional({
   profesional,
   sedes,
   servicios,
+  esDueno,
   onCambiado,
 }: {
   profesional: Profesional;
   sedes: Sede[];
   servicios: Servicio[];
+  esDueno: boolean;
   onCambiado: () => void;
 }) {
   const [sedeIds, setSedeIds] = useState<string[]>(profesional.sede_ids);
   const [servicioIds, setServicioIds] = useState<string[]>(profesional.servicio_ids);
   const [guardando, setGuardando] = useState(false);
-  const [sedeHorarioId, setSedeHorarioId] = useState<string>(sedeIds[0] ?? "");
+  // Al encargado solo le llegan sus sedes: el horario de las demás sedes
+  // del barbero no lo ve ni lo toca.
+  const sedesHorario = sedeIds.filter((id) => sedes.some((s) => s.id === id));
+  const [sedeHorarioId, setSedeHorarioId] = useState<string>(sedesHorario[0] ?? "");
 
   function alternar(lista: string[], set: (v: string[]) => void, id: string) {
     set(lista.includes(id) ? lista.filter((x) => x !== id) : [...lista, id]);
@@ -346,11 +432,11 @@ function DetalleProfesional({
         {guardando ? "Guardando…" : "Guardar sedes y servicios"}
       </button>
 
-      {sedeIds.length > 0 && (
+      {sedesHorario.length > 0 && (
         <div className="border-t border-stone-100 pt-4">
           <h3 className="mb-2 text-sm font-medium text-stone-700">Horario semanal</h3>
           <div className="mb-2 flex gap-2">
-            {sedeIds.map((id) => {
+            {sedesHorario.map((id) => {
               const sede = sedes.find((s) => s.id === id);
               return (
                 <button
@@ -374,7 +460,8 @@ function DetalleProfesional({
         </div>
       )}
 
-      <DestinosPuntuales profesionalId={profesional.id} sedes={sedes} />
+      {/* Mandar a un barbero a otra sede un día suelto: solo el dueño. */}
+      {esDueno && <DestinosPuntuales profesionalId={profesional.id} sedes={sedes} />}
     </div>
   );
 }

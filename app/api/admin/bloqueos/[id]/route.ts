@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { parse } from "date-fns";
 import { fromZonedTime } from "date-fns-tz";
 import { requireAdminApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { gestionaSede } from "@/lib/nivelAcceso";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fechaEnMadrid } from "@/lib/horarioLocal";
 
@@ -25,9 +26,10 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   // bloqueos, nunca los de otro compañero ni uno de "toda la sede"
   // (pedido de Diego, 25/09/2026 — no debe poder tocar las vacaciones de
   // los demás).
-  const { data: actual } = await supabase.from("bloqueos").select("profesional_id").eq("id", id).maybeSingle();
+  // El encargado puede con cualquiera de SU sede (ver lib/nivelAcceso.ts).
+  const { data: actual } = await supabase.from("bloqueos").select("profesional_id, sede_id").eq("id", id).maybeSingle();
   if (!actual) return NextResponse.json({ error: "Bloqueo no encontrado." }, { status: 404 });
-  if (admin.rol !== "admin" && actual.profesional_id !== admin.profesional_id) {
+  if (!gestionaSede(admin, actual.sede_id) && !(actual.profesional_id && actual.profesional_id === admin.profesional_id)) {
     return NextResponse.json({ error: "No puedes eliminar el bloqueo de otro profesional." }, { status: 403 });
   }
 
@@ -63,7 +65,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const supabase = createAdminClient();
   const { data: actual } = await supabase
     .from("bloqueos")
-    .select("id, fecha_inicio, profesional_id")
+    .select("id, fecha_inicio, profesional_id, sede_id")
     .eq("id", id)
     .maybeSingle();
   if (!actual) return NextResponse.json({ error: "Bloqueo no encontrado." }, { status: 404 });
@@ -74,8 +76,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return NextResponse.json({ error: "Este bloqueo no se puede editar por horas." }, { status: 400 });
   }
   // Una cuenta de equipo solo puede editar sus propios bloqueos, nunca los
-  // de otro barbero (pedido de Diego, 25/09/2026).
-  if (admin.rol !== "admin" && actual.profesional_id !== admin.profesional_id) {
+  // de otro barbero (pedido de Diego, 25/09/2026). El encargado, los de
+  // SU sede.
+  if (!gestionaSede(admin, actual.sede_id) && !(actual.profesional_id && actual.profesional_id === admin.profesional_id)) {
     return NextResponse.json({ error: "No puedes editar el bloqueo de otro profesional." }, { status: 403 });
   }
 
