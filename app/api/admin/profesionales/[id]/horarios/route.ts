@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireRolAdminApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { gestorDeProfesionalApi } from "@/lib/nivelAccesoServidor";
+import { gestionaSede } from "@/lib/nivelAcceso";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -8,16 +9,13 @@ export const dynamic = "force-dynamic";
 // (dia_semana 0=domingo..6=sábado). GET para cargar lo que ya tiene, PUT
 // para reemplazarlo entero (más simple que ir turno a turno).
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    await requireRolAdminApi();
-  } catch (err) {
-    if (err instanceof NoAutorizadoError) return NextResponse.json({ error: err.message }, { status: 401 });
-    throw err;
-  }
-
   const { id } = await params;
+  // Dueño, o encargado si este barbero trabaja en su sede (lib/nivelAcceso.ts).
+  const acceso = await gestorDeProfesionalApi(id);
+  if (acceso.respuesta) return acceso.respuesta;
   const sedeId = request.nextUrl.searchParams.get("sedeId");
   if (!sedeId) return NextResponse.json({ error: "Falta sedeId." }, { status: 400 });
+  if (!gestionaSede(acceso.admin, sedeId)) return NextResponse.json({ error: "Esta sede no es la tuya." }, { status: 403 });
 
   const supabase = createAdminClient();
   const { data: horarios, error } = await supabase
@@ -32,18 +30,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    await requireRolAdminApi();
-  } catch (err) {
-    if (err instanceof NoAutorizadoError) return NextResponse.json({ error: err.message }, { status: 401 });
-    throw err;
-  }
-
   const { id } = await params;
+  // Dueño, o encargado si este barbero trabaja en su sede (lib/nivelAcceso.ts).
+  const acceso = await gestorDeProfesionalApi(id);
+  if (acceso.respuesta) return acceso.respuesta;
   const body = await request.json().catch(() => null);
   const sedeId = body?.sedeId as string | undefined;
   const turnos = Array.isArray(body?.horarios) ? body.horarios : [];
   if (!sedeId) return NextResponse.json({ error: "Falta sedeId." }, { status: 400 });
+  if (!gestionaSede(acceso.admin, sedeId)) return NextResponse.json({ error: "Esta sede no es la tuya." }, { status: 403 });
 
   for (const t of turnos) {
     const tieneDescanso = Boolean(t.descanso_inicio || t.descanso_fin);

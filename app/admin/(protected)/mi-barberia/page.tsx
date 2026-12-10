@@ -1,4 +1,4 @@
-import { requireRolAdmin } from "@/lib/adminAuth";
+import { requireGestor } from "@/lib/adminAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { listarBonoTipos } from "@/lib/bonos";
 import MiBarberiaClient from "./MiBarberiaClient";
@@ -7,7 +7,10 @@ import { cargarFotosPortafolio, cargarResenasExternas } from "@/lib/portafolio";
 export const dynamic = "force-dynamic";
 
 export default async function MiBarberiaPage() {
-  const { admin } = await requireRolAdmin();
+  // El dueño la gestiona; el encargado de una sede solo la consulta
+  // (servicios y productos son de todas las sedes a la vez). Las APIs que
+  // cambian precios siguen exigiendo rol "admin".
+  const { admin } = await requireGestor();
   const esAdmin = admin.rol === "admin";
   const supabase = createAdminClient();
 
@@ -50,12 +53,14 @@ export default async function MiBarberiaPage() {
       <p className="mb-4 text-sm text-stone-500">
         Servicios y precios, productos que se venden en persona{esAdmin ? " y los bonos" : ""}:
         todo lo que define cómo funciona la barbería, agrupado en un mismo sitio.
+        {!esAdmin && " Puedes consultarlo; los cambios los hace el dueño."}
       </p>
       <MiBarberiaClient
         servicios={servicios ?? []}
         productos={productos ?? []}
         bonoTipos={bonoTipos}
         esAdmin={esAdmin}
+        soloLectura={!esAdmin}
         sedesEquipo={sedesEquipo ?? []}
         serviciosEquipo={serviciosEquipo ?? []}
         sedesConNormas={sedesConNormas ?? []}

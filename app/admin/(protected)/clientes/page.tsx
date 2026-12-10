@@ -1,12 +1,12 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireRolAdmin } from "@/lib/adminAuth";
+import { requireGestor } from "@/lib/adminAuth";
 import { puedeVerTelefonos } from "@/lib/telefono";
 import ClientesClient from "./ClientesClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function ClientesPage() {
-  const { admin } = await requireRolAdmin();
+  const { admin } = await requireGestor(); // dueño o encargado (clientes compartidos entre sedes)
   const supabase = createAdminClient();
   const { data: clientes } = await supabase
     .from("clientes")

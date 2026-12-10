@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { rutaSiguienteSegura } from "@/lib/rutaSiguiente";
+import { cuentaPanelDesdeFila, esGestor, type CuentaPanel } from "@/lib/nivelAcceso";
 
 /**
  * Comprueba que hay una sesión de administrador válida (usuario logueado
@@ -39,11 +40,12 @@ const cargarSesionAdmin = cache(async () => {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { supabase, user: null, admin: null };
-  const { data: admin } = await supabase
-    .from("admins")
-    .select("id, nombre, rol, profesional_id, debe_cambiar_password")
-    .eq("id", user.id)
-    .maybeSingle();
+  // select("*") (no una lista de columnas) para no romper el acceso de
+  // nadie si la columna sede_id aún no existe (ver
+  // supabase/anadir-nivel-encargado.sql); cuentaPanelDesdeFila normaliza
+  // el rol: un "encargado" sin sede cuenta como "barbero".
+  const { data: fila } = await supabase.from("admins").select("*").eq("id", user.id).maybeSingle();
+  const admin: CuentaPanel | null = fila ? cuentaPanelDesdeFila(fila) : null;
   return { supabase, user, admin };
 });
 
@@ -85,6 +87,20 @@ const requireAdminCacheado = cache(async (saltarCambioObligatorio: boolean) => {
 export async function requireRolAdmin() {
   const { user, admin, supabase } = await requireAdmin();
   if (admin.rol !== "admin") {
+    redirect("/admin/dashboard");
+  }
+  return { user, admin, supabase };
+}
+
+/**
+ * Dueño o encargado (ver lib/nivelAcceso.ts): para las pantallas de
+ * gestión que un encargado ve solo para SU sede (Cierres, Equipo...) o
+ * todas (Clientes). Cada pantalla filtra después por
+ * sedesGestionadas(admin). Un barbero vuelve a la Agenda.
+ */
+export async function requireGestor() {
+  const { user, admin, supabase } = await requireAdmin();
+  if (!esGestor(admin)) {
     redirect("/admin/dashboard");
   }
   return { user, admin, supabase };

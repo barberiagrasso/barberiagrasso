@@ -1,18 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireRolAdminApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { requireGestorApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { gestionaSede } from "@/lib/nivelAcceso";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
-// Mínimo y cantidad ideal de un producto en una sede. Solo el dueño.
+// Mínimo y cantidad ideal de un producto en una sede. El dueño, o el
+// encargado de esa sede.
 export async function PATCH(request: NextRequest) {
+  let admin;
   try {
-    await requireRolAdminApi();
+    ({ admin } = await requireGestorApi());
   } catch (err) {
     if (err instanceof NoAutorizadoError) return NextResponse.json({ error: err.message }, { status: 401 });
     throw err;
   }
   const body = await request.json().catch(() => null);
+  if (!gestionaSede(admin, body?.sedeId)) return NextResponse.json({ error: "Esta sede no es la tuya." }, { status: 403 });
   const minimo = Number(body?.minimo);
   const ideal = Number(body?.ideal);
   if (!Number.isInteger(minimo) || !Number.isInteger(ideal) || minimo < 0 || ideal < 0 || ideal > 10000) {

@@ -90,6 +90,7 @@ export default function MiBarberiaClient({
   productos,
   bonoTipos,
   esAdmin,
+  soloLectura = false,
   sedesEquipo,
   serviciosEquipo,
   sedesConNormas,
@@ -100,6 +101,8 @@ export default function MiBarberiaClient({
   productos: Producto[];
   bonoTipos: BonoTipo[];
   esAdmin: boolean;
+  // Encargado: ve servicios y productos pero no puede tocar nada.
+  soloLectura?: boolean;
   sedesEquipo: Sede[];
   serviciosEquipo: ServicioEquipo[];
   sedesConNormas: SedeConNormas[];
@@ -135,8 +138,12 @@ export default function MiBarberiaClient({
         ))}
       </div>
 
-      {pestana === "servicios" && <ServiciosClient servicios={servicios} />}
-      {pestana === "productos" && <ProductosClient productos={productos} />}
+      {/* <fieldset disabled> desactiva de golpe todos los campos y botones
+          de dentro: el encargado lo ve todo pero no puede cambiar nada. */}
+      <fieldset disabled={soloLectura} className="min-w-0">
+        {pestana === "servicios" && <ServiciosClient servicios={servicios} />}
+        {pestana === "productos" && <ProductosClient productos={productos} />}
+      </fieldset>
       {pestana === "bonos" && esAdmin && <BonosClient tipos={bonoTipos} />}
       {pestana === "sedes" && esAdmin && <SedesClient sedes={sedesConNormas} resenasExternas={resenasExternas} />}
       {pestana === "portafolio" && esAdmin && (

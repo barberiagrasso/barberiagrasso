@@ -1,6 +1,6 @@
 import { registrarAuditoria } from "@/lib/auditoria";
 import { NextRequest, NextResponse } from "next/server";
-import { requireRolAdminApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { requireGestorApi, NoAutorizadoError } from "@/lib/adminApiAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ajustarGrassoCoinsManual } from "@/lib/fidelizacion";
 
@@ -10,11 +10,12 @@ export const dynamic = "force-dynamic";
 // /admin/clientes/[id] — por ejemplo, un detalle comercial o para
 // corregir un error. Pasa por ajustarGrassoCoinsManual()
 // (lib/fidelizacion.ts), que deja constancia de quién lo hizo y por qué
-// en el histórico del cliente.
+// en el histórico del cliente. Dueño o encargado: los clientes son
+// compartidos entre las dos sedes (ver lib/nivelAcceso.ts).
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   let admin;
   try {
-    ({ admin } = await requireRolAdminApi());
+    ({ admin } = await requireGestorApi());
     await registrarAuditoria({ adminId: admin.id, adminNombre: admin.nombre ?? "—", accion: "ajustar_saldo_cliente", entidad: "cliente", detalle: { nota: "petición autorizada" } });
   } catch (err) {
     if (err instanceof NoAutorizadoError) return NextResponse.json({ error: err.message }, { status: 401 });
@@ -39,7 +40,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       clienteId: id,
       coins,
       nota,
-      creadoPor: admin.nombre,
+      creadoPor: admin.nombre ?? "—",
     });
     return NextResponse.json({ ok: true, grassocoins: nuevasCoins });
   } catch {

@@ -28,6 +28,7 @@ interface Movimiento {
 
 interface Datos {
   esAdmin: boolean;
+  puedeLimites?: boolean;
   sedes: { id: string; nombre: string; encargadoId: string | null }[];
   sedeId: string;
   productos: Producto[];
@@ -167,7 +168,7 @@ export default function StockClient() {
                 <div className="truncate text-sm font-semibold text-stone-900">{p.nombre}</div>
                 <div className="text-xs text-stone-400">
                   Mínimo {p.minimo} · ideal {p.ideal}
-                  {datos.esAdmin && sede && <Limites producto={p} sedeId={sede.id} alGuardar={() => cargar(sede.id)} />}
+                  {datos.puedeLimites && sede && <Limites producto={p} sedeId={sede.id} alGuardar={() => cargar(sede.id)} />}
                 </div>
               </div>
               <span className={"rounded px-2 py-0.5 text-[11px] font-semibold uppercase " + ETIQUETA_ESTADO[p.estado].clase}>

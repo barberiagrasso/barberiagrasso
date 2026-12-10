@@ -1,15 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminApi, requireRolAdminApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { requireAdminApi, requireGestorApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { esGestor } from "@/lib/nivelAcceso";
+import { puedeGestionarProfesional } from "@/lib/nivelAccesoServidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { seSolapanRangos } from "@/lib/vacaciones";
 
 export const dynamic = "force-dynamic";
 
-// Aprobar o rechazar una solicitud pendiente. Solo el rol "admin".
+// Aprobar o rechazar una solicitud pendiente. El dueño, o el encargado si
+// el barbero es de su sede.
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   let sesion;
   try {
-    sesion = await requireRolAdminApi();
+    sesion = await requireGestorApi();
   } catch (err) {
     if (err instanceof NoAutorizadoError) return NextResponse.json({ error: err.message }, { status: 401 });
     throw err;
@@ -25,6 +28,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const supabase = createAdminClient();
   const { data: solicitud } = await supabase.from("solicitudes_vacaciones").select("*").eq("id", id).single();
   if (!solicitud) return NextResponse.json({ error: "Solicitud no encontrada." }, { status: 404 });
+  if (!(await puedeGestionarProfesional(admin, solicitud.profesional_id))) {
+    return NextResponse.json({ error: "Ese barbero no es de tu sede." }, { status: 403 });
+  }
+  if (admin.rol !== "admin" && solicitud.profesional_id === admin.profesional_id) {
+    return NextResponse.json({ error: "Tus propias vacaciones las aprueba el dueño." }, { status: 403 });
+  }
   if (solicitud.estado !== "pendiente") {
     return NextResponse.json({ error: "Esta solicitud ya estaba resuelta." }, { status: 409 });
   }
@@ -79,7 +88,9 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const { data: solicitud } = await supabase.from("solicitudes_vacaciones").select("*").eq("id", id).single();
   if (!solicitud) return NextResponse.json({ error: "Solicitud no encontrada." }, { status: 404 });
 
-  const esAdmin = admin.rol === "admin";
+  // Dueño, o encargado con un barbero de su sede: cualquiera, en
+  // cualquier estado. Si no, solo las propias y pendientes.
+  const esAdmin = esGestor(admin) && (await puedeGestionarProfesional(admin, solicitud.profesional_id));
   if (!esAdmin) {
     if (solicitud.profesional_id !== admin.profesional_id) {
       return NextResponse.json({ error: "No puedes retirar la solicitud de otro barbero." }, { status: 403 });

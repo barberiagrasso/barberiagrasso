@@ -12,7 +12,7 @@ const BUCKET = "caja";
 
 async function auth() {
   try {
-    return (await requireAdminApi()).admin as { id: string; nombre: string | null; rol: string; profesional_id: string | null };
+    return (await requireAdminApi()).admin;
   } catch (err) {
     if (err instanceof NoAutorizadoError) return null;
     throw err;

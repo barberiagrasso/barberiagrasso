@@ -24,6 +24,18 @@ const SOLO_ADMIN = new Set([
   "/admin/pendientes",
 ]);
 
+// De las de arriba, las que también ve el encargado de una sede (nivel
+// "encargado", lib/nivelAcceso.ts): el día a día de SU sede. Mi barbería
+// la ve solo para consultar (precios, productos…), sin poder cambiarla.
+// Informes, Rendimiento, Campañas, Auditoría, etc. siguen siendo del
+// dueño.
+const TAMBIEN_ENCARGADO = new Set([
+  "/admin/bloqueos",
+  "/admin/clientes",
+  "/admin/profesionales",
+  "/admin/mi-barberia",
+]);
+
 // Menú más corto que antes (pedido de Diego): Servicios, Productos y
 // Equipo se agruparon en una sola pestaña ("Mi barbería", con sus
 // propias pestañas internas — ver mi-barberia/MiBarberiaClient.tsx).
@@ -92,8 +104,10 @@ const claseTab = (activo: boolean) =>
 
 export default function AdminNav({ rol, encargadoStock = false }: { rol: string; encargadoStock?: boolean }) {
   const pathname = usePathname();
+  const esGestor = rol === "admin" || rol === "encargado";
   const visible = (href: string) =>
-    (rol === "admin" || !SOLO_ADMIN.has(href)) && (href !== "/admin/stock" || rol === "admin" || encargadoStock);
+    (rol === "admin" || !SOLO_ADMIN.has(href) || (rol === "encargado" && TAMBIEN_ENCARGADO.has(href))) &&
+    (href !== "/admin/stock" || esGestor || encargadoStock);
   const grupos = GRUPOS.map((g) => ({ ...g, items: g.items.filter((i) => visible(i.href)) })).filter((g) => g.items.length > 0);
   const actual = grupos.find((g) => g.items.some((i) => pathname?.startsWith(i.href)));
 

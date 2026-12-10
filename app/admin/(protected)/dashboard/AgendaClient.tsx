@@ -148,13 +148,19 @@ interface DatosAgendaIniciales {
 export default function AgendaClient({
   sedes,
   servicios,
-  esAdmin,
+  sedesQueGestiona,
+  esDueno,
   profesionalIdPropio,
   datosIniciales,
 }: {
   sedes: Sede[];
   servicios: Servicio[];
-  esAdmin: boolean;
+  // Sedes en las que esta cuenta gestiona la agenda como el dueño (mover
+  // citas y descansos, bloquear cualquier columna): todas para el dueño,
+  // la suya para el encargado, ninguna para un barbero (lib/nivelAcceso.ts).
+  sedesQueGestiona: string[];
+  // Solo el dueño anula recibos (es dinero); el encargado no.
+  esDueno: boolean;
   // Ficha de barbero de la propia cuenta (null para el admin, o si la
   // cuenta no tiene una vinculada) — para que la Agenda pueda distinguir
   // "tu propio bloqueo/vacación" de la de un compañero (ver CalendarioDia.tsx).
@@ -166,6 +172,7 @@ export default function AgendaClient({
 }) {
   const [pestana, setPestana] = useState<"citas" | "lista-espera">("citas");
   const [sedeId, setSedeId] = useState(sedes[0]?.id ?? "");
+  const esAdmin = sedesQueGestiona.includes(sedeId);
   const [fecha, setFecha] = useState(hoyISO());
   const [vista, setVista] = useState<"dia" | "semana">("dia");
   const [citas, setCitas] = useState<Cita[]>(datosIniciales?.citas ?? []);
@@ -477,6 +484,7 @@ export default function AgendaClient({
               bloqueos={bloqueos}
               servicios={servicios}
               esAdmin={esAdmin}
+              esDueno={esDueno}
               profesionalIdPropio={profesionalIdPropio}
               cargando={cargando}
               onFinalizar={setFinalizando}

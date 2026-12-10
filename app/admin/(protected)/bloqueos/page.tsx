@@ -1,4 +1,5 @@
-import { requireRolAdmin } from "@/lib/adminAuth";
+import { requireGestor } from "@/lib/adminAuth";
+import { filtrarSedesGestionadas } from "@/lib/nivelAcceso";
 import { createAdminClient } from "@/lib/supabase/admin";
 import BloqueosClient from "./BloqueosClient";
 
@@ -10,10 +11,12 @@ export const dynamic = "force-dynamic";
 // compañeros (pedido de Diego, 25/09/2026). Antes esta ruta no
 // comprobaba el rol y solo quedaba oculta del menú, así que una cuenta de
 // equipo que conociera la URL podía entrar igualmente.
+// Desde el 10/12/2026 también el encargado, solo para SU sede.
 export default async function BloqueosPage() {
-  await requireRolAdmin();
+  const { admin } = await requireGestor();
   const supabase = createAdminClient();
-  const { data: sedes } = await supabase.from("sedes").select("id, nombre").order("nombre");
+  const { data: todas } = await supabase.from("sedes").select("id, nombre").order("nombre");
+  const sedes = filtrarSedesGestionadas(admin, todas ?? []);
 
   return (
     <div>
@@ -24,7 +27,7 @@ export default async function BloqueosPage() {
         horas. Distinto de &quot;Vacaciones&quot;: aquello es la solicitud y aprobación de días
         libres de cada barbero; esto es el bloqueo directo del calendario, lo use quien lo use.
       </p>
-      <BloqueosClient sedes={sedes ?? []} />
+      <BloqueosClient sedes={sedes} />
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { startOfDay, endOfDay, parse } from "date-fns";
 import { fromZonedTime } from "date-fns-tz";
-import { requireAdminApi, requireRolAdminApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { requireAdminApi, requireGestorApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { gestionaSede } from "@/lib/nivelAcceso";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -15,10 +16,11 @@ const TZ = process.env.BUSINESS_TIMEZONE || "Europe/Madrid";
 // — lo usa únicamente la pantalla de "Vacaciones y días libres", que ya
 // es solo-admin (ver app/admin/(protected)/bloqueos/page.tsx). Un
 // barbero viendo sus propios bloqueos en la Agenda no pasa por aquí (ver
-// lib/agenda.ts).
+// lib/agenda.ts). El encargado también, pero solo la de SU sede.
 export async function GET(request: NextRequest) {
+  let admin;
   try {
-    await requireRolAdminApi();
+    ({ admin } = await requireGestorApi());
   } catch (err) {
     if (err instanceof NoAutorizadoError)
       return NextResponse.json({ error: err.message }, { status: 401 });
@@ -28,6 +30,8 @@ export async function GET(request: NextRequest) {
   const sedeId = request.nextUrl.searchParams.get("sedeId");
   if (!sedeId)
     return NextResponse.json({ error: "Falta sedeId." }, { status: 400 });
+  if (!gestionaSede(admin, sedeId))
+    return NextResponse.json({ error: "Esta sede no es la tuya." }, { status: 403 });
 
   const supabase = createAdminClient();
   const { data: bloqueos, error } = await supabase
@@ -84,7 +88,11 @@ export async function POST(request: NextRequest) {
   // en su propia Agenda, pero solo en su propia columna — nunca en la de
   // otro barbero ni "toda la sede" (eso sigue siendo cosa del admin desde
   // la pantalla de Bloqueos, ya restringida a ese rol).
-  if (admin.rol !== "admin" && body.profesionalId !== admin.profesional_id) {
+  // El encargado, en cualquier columna o "toda la sede", pero solo de SU
+  // sede (ver lib/nivelAcceso.ts).
+  const puedeEnLaSede = gestionaSede(admin, body.sedeId);
+  const esSuyo = Boolean(body.profesionalId) && body.profesionalId === admin.profesional_id;
+  if (!puedeEnLaSede && !esSuyo) {
     return NextResponse.json(
       { error: "No puedes crear un bloqueo en la agenda de otro profesional." },
       { status: 403 },
