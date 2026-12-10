@@ -28,6 +28,9 @@ jobs:
           node-version: 20
           cache: "npm"
       - run: npm ci
+      # Next.js genera tipos globales (LayoutProps, PageProps…) que tsc
+      # necesita; sin este paso el CI fallaba aunque la web desplegaba bien.
+      - run: npx next typegen
       - run: npx tsc --noEmit
       - run: npm run lint
       # Informa de vulnerabilidades sin bloquear todavía. 13/11/2026:
