@@ -71,8 +71,15 @@ const ATAJOS: { etiqueta: string; calcular: () => { desde: string; hasta: string
   },
 ];
 
-export default function InformesClient({ sedes }: { sedes: Sede[] }) {
-  const [sedeId, setSedeId] = useState("todas");
+export default function InformesClient({
+  sedes,
+  puedeVerTodas = true,
+}: {
+  sedes: Sede[];
+  // false = encargado: solo su sede, sin el botón "Todas".
+  puedeVerTodas?: boolean;
+}) {
+  const [sedeId, setSedeId] = useState(puedeVerTodas ? "todas" : (sedes[0]?.id ?? "todas"));
   const [desde, setDesde] = useState(sumarDias(hoyISO(), -29));
   const [hasta, setHasta] = useState(hoyISO());
   const [comparar, setComparar] = useState(true);
@@ -86,15 +93,17 @@ export default function InformesClient({ sedes }: { sedes: Sede[] }) {
       <div className="space-y-3 rounded-lg border border-stone-200 bg-white p-4">
         <div className="flex flex-wrap items-center gap-2">
           <span className="mr-1 font-mono text-xs uppercase tracking-wider text-stone-500">Sede</span>
-          <button
-            onClick={() => setSedeId("todas")}
-            className={
-              "rounded-lg border px-3 py-1.5 text-sm " +
-              (sedeId === "todas" ? "border-brand-yellow bg-brand-yellow text-brand-yellow-ink" : "border-stone-300 bg-white text-stone-700 hover:border-stone-400")
-            }
-          >
-            Todas
-          </button>
+          {puedeVerTodas && (
+            <button
+              onClick={() => setSedeId("todas")}
+              className={
+                "rounded-lg border px-3 py-1.5 text-sm " +
+                (sedeId === "todas" ? "border-brand-yellow bg-brand-yellow text-brand-yellow-ink" : "border-stone-300 bg-white text-stone-700 hover:border-stone-400")
+              }
+            >
+              Todas
+            </button>
+          )}
           {sedes.map((s) => (
             <button
               key={s.id}

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireRolAdminApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { requireGestorApi, NoAutorizadoError } from "@/lib/adminApiAuth";
+import { sedeDelInforme, type CuentaPanel } from "@/lib/nivelAcceso";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseRango } from "@/lib/informes";
 
@@ -29,15 +30,17 @@ function uno<T>(v: T | T[] | null): T | null {
  * los descuentos de sus compañeros.
  */
 export async function GET(request: NextRequest) {
+  // Dueño (todas las sedes) o encargado (solo la suya, ver sedeDelInforme).
+  let admin: CuentaPanel;
   try {
-    await requireRolAdminApi();
+    ({ admin } = await requireGestorApi());
   } catch (err) {
     if (err instanceof NoAutorizadoError) return NextResponse.json({ error: err.message }, { status: 401 });
     throw err;
   }
 
   const params = request.nextUrl.searchParams;
-  const sedeId = params.get("sedeId");
+  const sedeId = sedeDelInforme(admin, params.get("sedeId"));
   const desdeStr = params.get("desde");
   const hastaStr = params.get("hasta");
   if (!desdeStr || !hastaStr) {

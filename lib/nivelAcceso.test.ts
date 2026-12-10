@@ -5,6 +5,8 @@ import {
   gestionaProfesional,
   gestionaSede,
   normalizarRol,
+  SEDE_NINGUNA,
+  sedeDelInforme,
   sedesGestionadas,
 } from "./nivelAcceso";
 
@@ -84,5 +86,22 @@ describe("gestionaProfesional", () => {
   it("el dueño a todos, el barbero a nadie", () => {
     expect(gestionaProfesional(dueno, [])).toBe(true);
     expect(gestionaProfesional(barbero, ["sede-a"])).toBe(false);
+  });
+});
+
+describe("sedeDelInforme", () => {
+  it("el dueño ve lo que pide (por defecto, todas)", () => {
+    expect(sedeDelInforme(dueno, "sede-b")).toBe("sede-b");
+    expect(sedeDelInforme(dueno, "todas")).toBe("todas");
+    expect(sedeDelInforme(dueno, null)).toBe("todas");
+  });
+  it("el encargado ve siempre su sede, aunque pida otra o todas", () => {
+    expect(sedeDelInforme(encargadoA, "sede-b")).toBe("sede-a");
+    expect(sedeDelInforme(encargadoA, "todas")).toBe("sede-a");
+    expect(sedeDelInforme(encargadoA, null)).toBe("sede-a");
+  });
+  it("cualquier otra cuenta no ve ninguna sede (nunca todas)", () => {
+    expect(sedeDelInforme(barbero, "todas")).toBe(SEDE_NINGUNA);
+    expect(sedeDelInforme(encargadoSinSede, "sede-a")).toBe(SEDE_NINGUNA);
   });
 });
