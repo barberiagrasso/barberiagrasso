@@ -28,10 +28,21 @@ jobs:
     steps:
       - name: Descargar los datos y comprimirlos
         run: |
-          curl --fail --show-error \
+          # -L sigue redirecciones (si APP_URL apunta a una dirección que
+          # redirige, antes se guardaba la página de redirección: copias
+          # de 192 bytes, vacías, desde noviembre).
+          curl --fail --show-error -L \
             -X POST "${{ secrets.APP_URL }}/api/cron/backup" \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
             -o "backup.json"
+          # Comprobar que es una copia de verdad; si no, fallar y avisar.
+          tam=$(wc -c < backup.json)
+          echo "Tamaño de la copia: $tam bytes"
+          if ! grep -q '"tablas"' backup.json || ! grep -q '"clientes"' backup.json || [ "$tam" -lt 2000 ]; then
+            echo "La copia no contiene los datos (primeros bytes):"
+            head -c 300 backup.json | tr -d '\n' | sed 's/[A-Za-z0-9_-]\{30,\}/[oculto]/g'
+            exit 1
+          fi
           gzip backup.json
 
       - name: Subir la copia como artifact
