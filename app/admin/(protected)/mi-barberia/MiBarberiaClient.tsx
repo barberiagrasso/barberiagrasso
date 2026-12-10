@@ -3,7 +3,6 @@
 import { useState } from "react";
 import ServiciosClient from "../servicios/ServiciosClient";
 import ProductosClient from "../productos/ProductosClient";
-import ProfesionalesClient from "../profesionales/ProfesionalesClient";
 import BonosClient from "./BonosClient";
 import SedesClient from "./SedesClient";
 import PortafolioClient from "./PortafolioClient";
@@ -55,7 +54,7 @@ interface BonoTipo {
   dias_validez: number;
 }
 
-type Pestana = "servicios" | "productos" | "bonos" | "equipo" | "sedes" | "portafolio";
+type Pestana = "servicios" | "productos" | "bonos" | "sedes" | "portafolio";
 
 interface FotoPortafolio {
   id: string;
@@ -73,17 +72,18 @@ interface ResenaExterna {
 }
 
 /**
- * "Mi barbería": agrupa lo que antes eran tres pestañas sueltas del menú
- * (Servicios, Productos, Equipo) en una sola, con sus propias pestañas
- * internas — Diego pidió un menú más minimalista. "Equipo" solo se
- * ofrece a rol "admin" (una cuenta de equipo no debe entrar ahí, ver
- * requireRolAdmin en lib/adminAuth.ts); si esAdmin es false directamente
- * no se le pasan sus datos ni se pinta la pestaña.
+ * "Mi barbería": agrupa lo que antes eran pestañas sueltas del menú
+ * (Servicios, Productos) en una sola, con sus propias pestañas
+ * internas — Diego pidió un menú más minimalista. "Bonos", "Sedes" y
+ * "Portafolio" solo se ofrecen a rol "admin"; si esAdmin es false
+ * directamente no se le pasan sus datos ni se pinta la pestaña.
  *
- * Los tres componentes de dentro son justo los mismos que ya existían
- * en /admin/servicios, /admin/productos y /admin/profesionales (esas
- * rutas se dejan tal cual por si hay algún enlace guardado, pero ya no
- * están en el menú) — aquí solo se reutilizan con sus mismos props.
+ * "Equipo" estuvo aquí hasta el 10/12/2026: ahora vive en el área
+ * "Personal" del menú (ruta /admin/profesionales).
+ *
+ * Servicios y Productos son los mismos componentes que ya existían en
+ * /admin/servicios y /admin/productos (esas rutas se dejan tal cual por
+ * si hay algún enlace guardado, pero ya no están en el menú).
  */
 export default function MiBarberiaClient({
   servicios,
@@ -108,13 +108,12 @@ export default function MiBarberiaClient({
 }) {
   const [pestana, setPestana] = useState<Pestana>("servicios");
 
-  // "Bonos" solo la ve rol "admin" (como "Equipo"): cambiar su precio es
-  // dinero, y la API que lo hace ya exige requireRolAdminApi().
+  // "Bonos" solo la ve rol "admin": cambiar su precio es dinero, y la API
+  // que lo hace ya exige requireRolAdminApi().
   const pestanas: { id: Pestana; label: string }[] = [
     { id: "servicios", label: "Servicios" },
     { id: "productos", label: "Productos" },
     ...(esAdmin ? [{ id: "bonos" as Pestana, label: "Bonos" }] : []),
-    ...(esAdmin ? [{ id: "equipo" as Pestana, label: "Equipo" }] : []),
     ...(esAdmin ? [{ id: "sedes" as Pestana, label: "Sedes" }] : []),
     ...(esAdmin ? [{ id: "portafolio" as Pestana, label: "Portafolio" }] : []),
   ];
@@ -139,7 +138,6 @@ export default function MiBarberiaClient({
       {pestana === "servicios" && <ServiciosClient servicios={servicios} />}
       {pestana === "productos" && <ProductosClient productos={productos} />}
       {pestana === "bonos" && esAdmin && <BonosClient tipos={bonoTipos} />}
-      {pestana === "equipo" && esAdmin && <ProfesionalesClient sedes={sedesEquipo} servicios={serviciosEquipo} />}
       {pestana === "sedes" && esAdmin && <SedesClient sedes={sedesConNormas} resenasExternas={resenasExternas} />}
       {pestana === "portafolio" && esAdmin && (
         <PortafolioClient
